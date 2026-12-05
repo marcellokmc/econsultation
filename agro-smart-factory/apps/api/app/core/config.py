@@ -44,7 +44,9 @@ class Settings(BaseSettings):
     # AI
     ai_provider: Literal["rule-based", "anthropic", "openai"] = "rule-based"
     anthropic_api_key: str | None = None
-    anthropic_model: str = "claude-sonnet-5-5"
+    anthropic_model: str = "claude-opus-5-5"
+    ai_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    ai_refusal_fallback: bool = True
     openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
     ai_max_tool_iterations: int = 6

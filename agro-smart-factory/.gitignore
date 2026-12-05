@@ -1,0 +1,24 @@
+# Secrets
+.env
+.env.*
+!.env.example
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+apps/api/var/
+# Node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+apps/web/test-results/
+apps/web/playwright-report/
+# OS
+.DS_Store

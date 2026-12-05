@@ -55,8 +55,9 @@ def update_settings(data: CompanySettingsIn, ctx: Manage) -> Company:
 
 @router.get("/subscription", response_model=SubscriptionOut | None)
 def subscription(ctx: Manage) -> Subscription | None:
-    return ctx.db.scalars(select(Subscription).where(Subscription.company_id == ctx.tenant_id)
-                          .order_by(Subscription.starts_at.desc())).first()
+    return ctx.db.scalars(
+        select(Subscription).where(Subscription.company_id == ctx.tenant_id).order_by(Subscription.starts_at.desc())
+    ).first()
 
 
 @router.get("/users", response_model=list[CompanyUserOut])

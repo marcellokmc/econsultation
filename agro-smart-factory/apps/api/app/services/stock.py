@@ -114,9 +114,7 @@ def item_stock_summary(ctx: TenantContext, search: str | None = None, kind: str 
     """Per item: on hand, released (available), quarantine, blocked, value, low-stock flag."""
     released = func.sum(case((StockLot.quality_status == "released", StockMovement.quantity), else_=0))
     quarantine = func.sum(case((StockLot.quality_status == "quarantine", StockMovement.quantity), else_=0))
-    blocked = func.sum(
-        case((StockLot.quality_status.in_(("blocked", "rejected")), StockMovement.quantity), else_=0)
-    )
+    blocked = func.sum(case((StockLot.quality_status.in_(("blocked", "rejected")), StockMovement.quantity), else_=0))
     value = func.sum(StockMovement.quantity * StockLot.unit_cost)
     sub = (
         select(
@@ -170,11 +168,11 @@ def item_stock_summary(ctx: TenantContext, search: str | None = None, kind: str 
 # ------------------------------------------------------------------ posting
 
 
-def _lock_lot(db: Session, lot_id: uuid.UUID) -> StockLot:
-    lot = db.scalars(select(StockLot).where(StockLot.id == lot_id).with_for_update()).first()
-    if lot is None:
+def _lock_lot(db: Session, lot_id: uuid.UUID) -> None:
+    """Row lock on the lot: serializes concurrent outgoing movements of the same lot."""
+    locked = db.scalar(select(StockLot.id).where(StockLot.id == lot_id).with_for_update())
+    if locked is None:
         raise NotFound("Lot introuvable")
-    return lot
 
 
 def post_movement(
@@ -285,9 +283,9 @@ def create_lot(
 ) -> StockLot:
     if lot_number:
         exists = ctx.db.scalar(
-            select(func.count()).select_from(StockLot).where(
-                StockLot.tenant_id == ctx.tenant_id, StockLot.item_id == item.id, StockLot.lot_number == lot_number
-            )
+            select(func.count())
+            .select_from(StockLot)
+            .where(StockLot.tenant_id == ctx.tenant_id, StockLot.item_id == item.id, StockLot.lot_number == lot_number)
         )
         if exists:
             raise Conflict(f"Le lot {lot_number} existe déjà pour cet article")
@@ -403,7 +401,9 @@ def receive(ctx: TenantContext, data: Any) -> Receipt:
         if qty_base <= 0:
             raise ValidationFailed("Quantité reçue invalide")
         # unit_price is per entered unit → cost per base unit
-        unit_cost = q4(line.unit_price * line.quantity / qty_base) if line.unit_price is not None else item.standard_cost
+        unit_cost = (
+            q4(line.unit_price * line.quantity / qty_base) if line.unit_price is not None else item.standard_cost
+        )
         lot = create_lot(
             ctx,
             item,
@@ -416,14 +416,26 @@ def receive(ctx: TenantContext, data: Any) -> Receipt:
             unit_cost=unit_cost,
         )
         mv = post_movement(
-            ctx, lot=lot, warehouse=warehouse, quantity=qty_base, movement_type="receipt",
-            unit_cost=unit_cost, reference_type="receipt", reference_id=receipt.id,
+            ctx,
+            lot=lot,
+            warehouse=warehouse,
+            quantity=qty_base,
+            movement_type="receipt",
+            unit_cost=unit_cost,
+            reference_type="receipt",
+            reference_id=receipt.id,
             occurred_at=receipt.received_at,
         )
         ctx.db.add(
             ReceiptLine(
-                tenant_id=ctx.tenant_id, receipt_id=receipt.id, item_id=item.id, lot_id=lot.id,
-                quantity=line.quantity, unit_id=unit.id, quantity_base=qty_base, unit_cost=unit_cost,
+                tenant_id=ctx.tenant_id,
+                receipt_id=receipt.id,
+                item_id=item.id,
+                lot_id=lot.id,
+                quantity=line.quantity,
+                unit_id=unit.id,
+                quantity_base=qty_base,
+                unit_cost=unit_cost,
                 movement_id=mv.id,
             )
         )
@@ -466,16 +478,27 @@ def issue(
         allocations = allocate(ctx, item, warehouse, quantity)
     return [
         post_movement(
-            ctx, lot=a.lot, warehouse=warehouse, quantity=-a.quantity, movement_type=movement_type,
-            reason=reason, reference_type=reference_type, reference_id=reference_id,
+            ctx,
+            lot=a.lot,
+            warehouse=warehouse,
+            quantity=-a.quantity,
+            movement_type=movement_type,
+            reason=reason,
+            reference_type=reference_type,
+            reference_id=reference_id,
         )
         for a in allocations
     ]
 
 
 def transfer(
-    ctx: TenantContext, *, lot_id: uuid.UUID, from_warehouse_id: uuid.UUID, to_warehouse_id: uuid.UUID,
-    quantity: Decimal, reason: str | None,
+    ctx: TenantContext,
+    *,
+    lot_id: uuid.UUID,
+    from_warehouse_id: uuid.UUID,
+    to_warehouse_id: uuid.UUID,
+    quantity: Decimal,
+    reason: str | None,
 ) -> list[StockMovement]:
     if from_warehouse_id == to_warehouse_id:
         raise ValidationFailed("Les entrepôts source et destination doivent différer")
@@ -485,10 +508,28 @@ def transfer(
     src = get_owned(ctx, Warehouse, from_warehouse_id, "Entrepôt source")
     dst = get_owned(ctx, Warehouse, to_warehouse_id, "Entrepôt destination")
     group = uuid.uuid4()
-    out = post_movement(ctx, lot=lot, warehouse=src, quantity=-quantity, movement_type="transfer_out",
-                        reason=reason, transfer_group_id=group, reference_type="transfer", reference_id=group)
-    inn = post_movement(ctx, lot=lot, warehouse=dst, quantity=quantity, movement_type="transfer_in",
-                        reason=reason, transfer_group_id=group, reference_type="transfer", reference_id=group)
+    out = post_movement(
+        ctx,
+        lot=lot,
+        warehouse=src,
+        quantity=-quantity,
+        movement_type="transfer_out",
+        reason=reason,
+        transfer_group_id=group,
+        reference_type="transfer",
+        reference_id=group,
+    )
+    inn = post_movement(
+        ctx,
+        lot=lot,
+        warehouse=dst,
+        quantity=quantity,
+        movement_type="transfer_in",
+        reason=reason,
+        transfer_group_id=group,
+        reference_type="transfer",
+        reference_id=group,
+    )
     return [out, inn]
 
 
@@ -499,25 +540,52 @@ def adjust(
         raise ValidationFailed("Un motif d'ajustement est obligatoire")
     lot = get_owned(ctx, StockLot, lot_id, "Lot")
     wh = get_owned(ctx, Warehouse, warehouse_id, "Entrepôt")
-    mv = post_movement(ctx, lot=lot, warehouse=wh, quantity=delta, movement_type="adjustment", reason=reason,
-                       reference_type="adjustment")
+    mv = post_movement(
+        ctx,
+        lot=lot,
+        warehouse=wh,
+        quantity=delta,
+        movement_type="adjustment",
+        reason=reason,
+        reference_type="adjustment",
+    )
     audit_ctx(ctx, "stock.adjustment", "stock_lot", lot.id, delta=delta, reason=reason, warehouse=wh.code)
     return mv
 
 
 def opening_balance(
-    ctx: TenantContext, *, item_id: uuid.UUID, warehouse_id: uuid.UUID, quantity: Decimal,
-    lot_number: str | None, expiry_date: date | None, unit_cost: Decimal | None,
+    ctx: TenantContext,
+    *,
+    item_id: uuid.UUID,
+    warehouse_id: uuid.UUID,
+    quantity: Decimal,
+    lot_number: str | None,
+    expiry_date: date | None,
+    unit_cost: Decimal | None,
 ) -> StockLot:
     """Initial stock at go-live (audited, permission stock.adjust)."""
     item = get_owned(ctx, Item, item_id, "Article")
     wh = get_owned(ctx, Warehouse, warehouse_id, "Entrepôt")
     if quantity <= 0:
         raise ValidationFailed("La quantité doit être positive")
-    lot = create_lot(ctx, item, origin="opening", lot_number=lot_number, expiry_date=expiry_date,
-                     unit_cost=unit_cost if unit_cost is not None else item.standard_cost, quality_status="released")
-    post_movement(ctx, lot=lot, warehouse=wh, quantity=quantity, movement_type="opening",
-                  reference_type="opening", reason="Stock initial")
+    lot = create_lot(
+        ctx,
+        item,
+        origin="opening",
+        lot_number=lot_number,
+        expiry_date=expiry_date,
+        unit_cost=unit_cost if unit_cost is not None else item.standard_cost,
+        quality_status="released",
+    )
+    post_movement(
+        ctx,
+        lot=lot,
+        warehouse=wh,
+        quantity=quantity,
+        movement_type="opening",
+        reference_type="opening",
+        reason="Stock initial",
+    )
     audit_ctx(ctx, "stock.opening", "stock_lot", lot.id, quantity=quantity)
     return lot
 
@@ -528,19 +596,31 @@ def opening_balance(
 def start_inventory(ctx: TenantContext, warehouse_id: uuid.UUID, notes: str | None) -> InventoryCount:
     wh = get_owned(ctx, Warehouse, warehouse_id, "Entrepôt")
     open_count = ctx.db.scalar(
-        select(func.count()).select_from(InventoryCount).where(
-            InventoryCount.warehouse_id == wh.id, InventoryCount.status == "open"
-        )
+        select(func.count())
+        .select_from(InventoryCount)
+        .where(InventoryCount.warehouse_id == wh.id, InventoryCount.status == "open")
     )
     if open_count:
         raise Conflict("Un inventaire est déjà ouvert pour cet entrepôt")
-    inv = InventoryCount(tenant_id=ctx.tenant_id, number=next_number(ctx, "inventory"), warehouse_id=wh.id,
-                         started_by=ctx.user_id, notes=notes)
+    inv = InventoryCount(
+        tenant_id=ctx.tenant_id,
+        number=next_number(ctx, "inventory"),
+        warehouse_id=wh.id,
+        started_by=ctx.user_id,
+        notes=notes,
+    )
     ctx.db.add(inv)
     ctx.db.flush()
     for row in lot_balances(ctx, warehouse_id=wh.id):
-        ctx.db.add(InventoryCountLine(tenant_id=ctx.tenant_id, inventory_count_id=inv.id, item_id=row["item_id"],
-                                      lot_id=row["lot_id"], system_quantity=row["quantity"]))
+        ctx.db.add(
+            InventoryCountLine(
+                tenant_id=ctx.tenant_id,
+                inventory_count_id=inv.id,
+                item_id=row["item_id"],
+                lot_id=row["lot_id"],
+                system_quantity=row["quantity"],
+            )
+        )
     ctx.db.flush()
     ctx.db.refresh(inv)
     return inv
@@ -557,8 +637,13 @@ def record_counts(ctx: TenantContext, inventory_id: uuid.UUID, counts: list[Any]
         line = by_lot.get(c.lot_id)
         if line is None:  # lot found physically but absent from the system snapshot
             lot = get_owned(ctx, StockLot, c.lot_id, "Lot")
-            line = InventoryCountLine(tenant_id=ctx.tenant_id, inventory_count_id=inv.id, item_id=lot.item_id,
-                                      lot_id=lot.id, system_quantity=lot_balance(ctx.db, lot.id, inv.warehouse_id))
+            line = InventoryCountLine(
+                tenant_id=ctx.tenant_id,
+                inventory_count_id=inv.id,
+                item_id=lot.item_id,
+                lot_id=lot.id,
+                system_quantity=lot_balance(ctx.db, lot.id, inv.warehouse_id),
+            )
             ctx.db.add(line)
             by_lot[lot.id] = line
         line.counted_quantity = q4(c.counted_quantity)
@@ -579,8 +664,16 @@ def validate_inventory(ctx: TenantContext, inventory_id: uuid.UUID) -> Inventory
         current = lot_balance(ctx.db, line.lot_id, wh.id)
         delta = q4(line.counted_quantity - current)
         if delta != 0:
-            post_movement(ctx, lot=line.lot, warehouse=wh, quantity=delta, movement_type="inventory_adjustment",
-                          reference_type="inventory", reference_id=inv.id, reason=f"Inventaire {inv.number}")
+            post_movement(
+                ctx,
+                lot=line.lot,
+                warehouse=wh,
+                quantity=delta,
+                movement_type="inventory_adjustment",
+                reference_type="inventory",
+                reference_id=inv.id,
+                reason=f"Inventaire {inv.number}",
+            )
     inv.status = "validated"
     inv.validated_by = ctx.user_id
     inv.validated_at = datetime.now(UTC)

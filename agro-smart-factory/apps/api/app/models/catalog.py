@@ -63,6 +63,10 @@ class Item(UUIDPk, Timestamps, SoftDelete, TenantMixin, Base):
     base_unit: Mapped[Unit] = relationship(lazy="joined")
     category: Mapped[ItemCategory | None] = relationship(lazy="joined")
 
+    @property
+    def base_unit_code(self) -> str:
+        return self.base_unit.code
+
 
 class ItemUnitConversion(UUIDPk, TenantMixin, Base):
     """Item-specific packaging unit: 1 `unit` = `factor` base units of the item (e.g. carton = 12)."""

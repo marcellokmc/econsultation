@@ -29,11 +29,11 @@ from app.sectors.templates import get_sector
 from app.services.common import audit
 
 DEFAULT_SETTINGS: dict[str, Any] = {
-    "labor_rate_per_hour": 1500,      # XOF / hour (to be configured by the company)
-    "energy_cost_per_kwh": 110,       # XOF / kWh
+    "labor_rate_per_hour": 1500,  # XOF / hour (to be configured by the company)
+    "energy_cost_per_kwh": 110,  # XOF / kWh
     "machine_rate_per_hour": 0,
-    "overhead_rate_pct": 10,          # % applied on direct costs
-    "default_tax_rate_pct": 18,       # TVA Burkina Faso
+    "overhead_rate_pct": 10,  # % applied on direct costs
+    "default_tax_rate_pct": 18,  # TVA Burkina Faso
     "expiry_alert_days": 30,
 }
 
@@ -73,7 +73,8 @@ def _slugify(name: str) -> str:
 
 def get_role(db: Session, code: str, tenant_id: uuid.UUID | None) -> Role:
     role = db.scalars(
-        select(Role).where(Role.code == code, (Role.tenant_id.is_(None)) | (Role.tenant_id == tenant_id))
+        select(Role)
+        .where(Role.code == code, (Role.tenant_id.is_(None)) | (Role.tenant_id == tenant_id))
         .order_by(Role.tenant_id.is_(None))  # tenant role overrides system role of same code
     ).first()
     if role is None:
@@ -86,29 +87,69 @@ def apply_sector_template(db: Session, company: Company) -> None:
     tpl = get_sector(company.sector)
     tid = company.id
     for u in tpl["units"]:
-        db.add(Unit(tenant_id=tid, code=u["code"], name=u["name"], dimension=u["dimension"],
-                    factor_to_base=u["factor_to_base"]))
+        db.add(
+            Unit(
+                tenant_id=tid,
+                code=u["code"],
+                name=u["name"],
+                dimension=u["dimension"],
+                factor_to_base=u["factor_to_base"],
+            )
+        )
     for c in tpl["item_categories"]:
         db.add(ItemCategory(tenant_id=tid, name=c["name"], kind=c["kind"]))
     site = Site(tenant_id=tid, code="USINE", name="Site principal", kind="factory")
     db.add(site)
     db.flush()
-    for code, name, kind in (("MP", "Magasin matières premières", "raw"),
-                             ("PF", "Magasin produits finis", "finished"),
-                             ("QUA", "Zone quarantaine", "quarantine")):
+    for code, name, kind in (
+        ("MP", "Magasin matières premières", "raw"),
+        ("PF", "Magasin produits finis", "finished"),
+        ("QUA", "Zone quarantaine", "quarantine"),
+    ):
         db.add(Warehouse(tenant_id=tid, site_id=site.id, code=code, name=name, kind=kind))
     for h in tpl["haccp_points"]:
-        db.add(HACCPPoint(tenant_id=tid, status="draft", **{k: h[k] for k in (
-            "code", "name", "point_type", "process_step", "hazard_type", "hazard_description", "parameter",
-            "unit", "critical_min", "critical_max", "target_value", "monitoring_frequency",
-            "monitoring_method", "corrective_action", "verification_method")}))
+        db.add(
+            HACCPPoint(
+                tenant_id=tid,
+                status="draft",
+                **{
+                    k: h[k]
+                    for k in (
+                        "code",
+                        "name",
+                        "point_type",
+                        "process_step",
+                        "hazard_type",
+                        "hazard_description",
+                        "parameter",
+                        "unit",
+                        "critical_min",
+                        "critical_max",
+                        "target_value",
+                        "monitoring_frequency",
+                        "monitoring_method",
+                        "corrective_action",
+                        "verification_method",
+                    )
+                },
+            )
+        )
     for p in tpl["quality_plans"]:
         plan = QualityPlan(tenant_id=tid, code=p["code"], name=p["name"], stage=p["stage"], status="draft")
         for i, cp in enumerate(p["checkpoints"]):
-            plan.checkpoints.append(QualityCheckpoint(
-                tenant_id=tid, sort_order=i, name=cp["name"], value_type=cp["value_type"], unit=cp.get("unit"),
-                min_value=cp.get("min_value"), max_value=cp.get("max_value"),
-                expected_bool=cp.get("expected_bool"), is_critical=cp.get("is_critical", False)))
+            plan.checkpoints.append(
+                QualityCheckpoint(
+                    tenant_id=tid,
+                    sort_order=i,
+                    name=cp["name"],
+                    value_type=cp["value_type"],
+                    unit=cp.get("unit"),
+                    min_value=cp.get("min_value"),
+                    max_value=cp.get("max_value"),
+                    expected_bool=cp.get("expected_bool"),
+                    is_critical=cp.get("is_critical", False),
+                )
+            )
         db.add(plan)
     db.flush()
 
@@ -116,30 +157,60 @@ def apply_sector_template(db: Session, company: Company) -> None:
 def create_company(db: Session, data: Any, actor: User, ip: str | None = None) -> Company:
     tpl = get_sector(data.sector)
     company = Company(
-        name=data.name, legal_name=data.legal_name, slug=_slugify(data.name), sector=data.sector,
-        country=data.country.upper(), currency=data.currency.upper(), tax_id=data.tax_id, address=data.address,
-        phone=data.phone, email=data.email,
-        settings={**DEFAULT_SETTINGS, "default_stock_strategy": tpl["default_stock_strategy"],
-                  "requires_quality_release_default": tpl["requires_quality_release_default"]},
+        name=data.name,
+        legal_name=data.legal_name,
+        slug=_slugify(data.name),
+        sector=data.sector,
+        country=data.country.upper(),
+        currency=data.currency.upper(),
+        tax_id=data.tax_id,
+        address=data.address,
+        phone=data.phone,
+        email=data.email,
+        settings={
+            **DEFAULT_SETTINGS,
+            "default_stock_strategy": tpl["default_stock_strategy"],
+            "requires_quality_release_default": tpl["requires_quality_release_default"],
+        },
     )
     db.add(company)
     db.flush()
     set_tenant(db, company.id)  # subsequent tenant rows pass RLS WITH CHECK
     apply_sector_template(db, company)
     max_users, max_sites, price = PLAN_LIMITS[data.plan]
-    db.add(Subscription(company_id=company.id, plan=data.plan, status="trial", max_users=max_users,
-                        max_sites=max_sites, monthly_price=price))
+    db.add(
+        Subscription(
+            company_id=company.id,
+            plan=data.plan,
+            status="trial",
+            max_users=max_users,
+            max_sites=max_sites,
+            monthly_price=price,
+        )
+    )
     admin_role = get_role(db, "company_admin", None)
     email = data.admin_email.lower()
     user = db.scalars(select(User).where(User.email == email)).first()
     if user is None:
-        user = User(email=email, full_name=data.admin_full_name, password_hash=hash_password(data.admin_password),
-                    default_company_id=company.id)
+        user = User(
+            email=email,
+            full_name=data.admin_full_name,
+            password_hash=hash_password(data.admin_password),
+            default_company_id=company.id,
+        )
         db.add(user)
         db.flush()
     db.add(UserMembership(user_id=user.id, company_id=company.id, role_id=admin_role.id))
-    audit(db, "company.created", tenant_id=company.id, user_id=actor.id, entity_type="company",
-          entity_id=company.id, details={"sector": company.sector, "plan": data.plan}, ip_address=ip)
+    audit(
+        db,
+        "company.created",
+        tenant_id=company.id,
+        user_id=actor.id,
+        entity_type="company",
+        entity_id=company.id,
+        details={"sector": company.sector, "plan": data.plan},
+        ip_address=ip,
+    )
     db.flush()
     set_tenant(db, None)
     return company
@@ -156,14 +227,22 @@ def set_company_status(db: Session, company_id: uuid.UUID, status: str, reason: 
     company = get_company(db, company_id)
     company.status = status
     company.suspended_reason = reason if status == "suspended" else None
-    audit(db, f"company.{'suspended' if status == 'suspended' else 'activated'}", tenant_id=company.id,
-          user_id=actor.id, entity_type="company", entity_id=company.id, details={"reason": reason})
+    audit(
+        db,
+        f"company.{'suspended' if status == 'suspended' else 'activated'}",
+        tenant_id=company.id,
+        user_id=actor.id,
+        entity_type="company",
+        entity_id=company.id,
+        details={"reason": reason},
+    )
     return company
 
 
 def company_stats(db: Session) -> dict[uuid.UUID, int]:
     rows = db.execute(
-        select(UserMembership.company_id, func.count()).where(UserMembership.is_active.is_(True))
+        select(UserMembership.company_id, func.count())
+        .where(UserMembership.is_active.is_(True))
         .group_by(UserMembership.company_id)
     ).all()
     return {cid: n for cid, n in rows}
@@ -174,9 +253,15 @@ def company_stats(db: Session) -> dict[uuid.UUID, int]:
 
 def _membership_out(m: UserMembership) -> dict[str, Any]:
     return {
-        "user_id": m.user.id, "email": m.user.email, "full_name": m.user.full_name, "phone": m.user.phone,
-        "role_code": m.role.code, "role_name": m.role.name, "site_id": m.site_id,
-        "is_active": m.is_active and m.user.is_active, "last_login_at": m.user.last_login_at,
+        "user_id": m.user.id,
+        "email": m.user.email,
+        "full_name": m.user.full_name,
+        "phone": m.user.phone,
+        "role_code": m.role.code,
+        "role_name": m.role.name,
+        "site_id": m.site_id,
+        "is_active": m.is_active and m.user.is_active,
+        "last_login_at": m.user.last_login_at,
     }
 
 
@@ -186,12 +271,19 @@ def list_company_users(db: Session, company_id: uuid.UUID) -> list[dict[str, Any
 
 
 def _check_user_quota(db: Session, company_id: uuid.UUID) -> None:
-    sub = db.scalars(select(Subscription).where(Subscription.company_id == company_id)
-                     .order_by(Subscription.starts_at.desc())).first()
+    sub = db.scalars(
+        select(Subscription).where(Subscription.company_id == company_id).order_by(Subscription.starts_at.desc())
+    ).first()
     if sub is None:
         return
-    count = db.scalar(select(func.count()).select_from(UserMembership).where(
-        UserMembership.company_id == company_id, UserMembership.is_active.is_(True))) or 0
+    count = (
+        db.scalar(
+            select(func.count())
+            .select_from(UserMembership)
+            .where(UserMembership.company_id == company_id, UserMembership.is_active.is_(True))
+        )
+        or 0
+    )
     if count >= sub.max_users:
         raise Conflict(f"Quota d'utilisateurs atteint pour l'abonnement ({sub.max_users})")
 
@@ -204,12 +296,20 @@ def add_company_user(db: Session, company_id: uuid.UUID, data: Any, actor_id: uu
     email = data.email.lower()
     user = db.scalars(select(User).where(User.email == email)).first()
     if user is None:
-        user = User(email=email, full_name=data.full_name, phone=data.phone,
-                    password_hash=hash_password(data.password), default_company_id=company_id)
+        user = User(
+            email=email,
+            full_name=data.full_name,
+            phone=data.phone,
+            password_hash=hash_password(data.password),
+            default_company_id=company_id,
+        )
         db.add(user)
         db.flush()
-    elif db.scalar(select(func.count()).select_from(UserMembership).where(
-            UserMembership.user_id == user.id, UserMembership.company_id == company_id)):
+    elif db.scalar(
+        select(func.count())
+        .select_from(UserMembership)
+        .where(UserMembership.user_id == user.id, UserMembership.company_id == company_id)
+    ):
         raise Conflict("Cet utilisateur est déjà membre de l'entreprise")
     if data.site_id is not None:
         _check_site(db, company_id, data.site_id)
@@ -217,8 +317,15 @@ def add_company_user(db: Session, company_id: uuid.UUID, data: Any, actor_id: uu
     db.add(m)
     db.flush()
     db.refresh(m)
-    audit(db, "users.added", tenant_id=company_id, user_id=actor_id, entity_type="user", entity_id=user.id,
-          details={"role": role.code})
+    audit(
+        db,
+        "users.added",
+        tenant_id=company_id,
+        user_id=actor_id,
+        entity_type="user",
+        entity_id=user.id,
+        details={"role": role.code},
+    )
     return _membership_out(m)
 
 
@@ -228,10 +335,12 @@ def _check_site(db: Session, company_id: uuid.UUID, site_id: uuid.UUID) -> None:
         raise ValidationFailed("Site invalide")
 
 
-def update_company_user(db: Session, company_id: uuid.UUID, user_id: uuid.UUID, data: Any,
-                        actor_id: uuid.UUID) -> dict[str, Any]:
-    m = db.scalars(select(UserMembership).where(UserMembership.company_id == company_id,
-                                                UserMembership.user_id == user_id)).first()
+def update_company_user(
+    db: Session, company_id: uuid.UUID, user_id: uuid.UUID, data: Any, actor_id: uuid.UUID
+) -> dict[str, Any]:
+    m = db.scalars(
+        select(UserMembership).where(UserMembership.company_id == company_id, UserMembership.user_id == user_id)
+    ).first()
     if m is None:
         raise NotFound("Utilisateur introuvable")
     if user_id == actor_id and (data.is_active is False or (data.role_code and data.role_code != m.role.code)):
@@ -247,8 +356,9 @@ def update_company_user(db: Session, company_id: uuid.UUID, user_id: uuid.UUID, 
         m.is_active = data.is_active
     # Profile fields are global to the user: only editable here if they belong to this company only.
     if data.full_name or data.phone is not None:
-        memberships = db.scalar(select(func.count()).select_from(UserMembership)
-                                .where(UserMembership.user_id == user_id)) or 0
+        memberships = (
+            db.scalar(select(func.count()).select_from(UserMembership).where(UserMembership.user_id == user_id)) or 0
+        )
         if memberships == 1:
             if data.full_name:
                 m.user.full_name = data.full_name
@@ -256,19 +366,35 @@ def update_company_user(db: Session, company_id: uuid.UUID, user_id: uuid.UUID, 
                 m.user.phone = data.phone
     db.flush()
     db.refresh(m)
-    audit(db, "users.updated", tenant_id=company_id, user_id=actor_id, entity_type="user", entity_id=user_id,
-          details=data.model_dump(exclude_none=True))
+    audit(
+        db,
+        "users.updated",
+        tenant_id=company_id,
+        user_id=actor_id,
+        entity_type="user",
+        entity_id=user_id,
+        details=data.model_dump(exclude_none=True),
+    )
     return _membership_out(m)
 
 
 def role_out(role: Role) -> dict[str, Any]:
-    return {"id": role.id, "code": role.code, "name": role.name, "description": role.description,
-            "is_system": role.is_system, "permissions": sorted(rp.permission_code for rp in role.permissions)}
+    return {
+        "id": role.id,
+        "code": role.code,
+        "name": role.name,
+        "description": role.description,
+        "is_system": role.is_system,
+        "permissions": sorted(rp.permission_code for rp in role.permissions),
+    }
 
 
 def list_roles(db: Session, company_id: uuid.UUID) -> list[dict[str, Any]]:
-    roles = db.scalars(select(Role).where((Role.tenant_id.is_(None)) | (Role.tenant_id == company_id))
-                       .order_by(Role.is_system.desc(), Role.name))
+    roles = db.scalars(
+        select(Role)
+        .where((Role.tenant_id.is_(None)) | (Role.tenant_id == company_id))
+        .order_by(Role.is_system.desc(), Role.name)
+    )
     return [role_out(r) for r in roles]
 
 
@@ -295,8 +421,15 @@ def upsert_custom_role(ctx: TenantContext, data: Any, role_id: uuid.UUID | None 
         db.add(RolePermission(role_id=role.id, permission_code=p))
     db.flush()
     db.refresh(role)
-    audit(db, "roles.saved", tenant_id=ctx.tenant_id, user_id=ctx.user_id, entity_type="role", entity_id=role.id,
-          details={"permissions": sorted(data.permissions)})
+    audit(
+        db,
+        "roles.saved",
+        tenant_id=ctx.tenant_id,
+        user_id=ctx.user_id,
+        entity_type="role",
+        entity_id=role.id,
+        details={"permissions": sorted(data.permissions)},
+    )
     return role_out(role)
 
 
@@ -304,6 +437,13 @@ def update_settings(ctx: TenantContext, values: dict[str, Any]) -> Company:
     company = ctx.company
     company.settings = {**(company.settings or {}), **{k: v for k, v in values.items() if v is not None}}
     company.updated_at = datetime.now(UTC)
-    audit(ctx.db, "company.settings_updated", tenant_id=ctx.tenant_id, user_id=ctx.user_id,
-          entity_type="company", entity_id=company.id, details=values)
+    audit(
+        ctx.db,
+        "company.settings_updated",
+        tenant_id=ctx.tenant_id,
+        user_id=ctx.user_id,
+        entity_type="company",
+        entity_id=company.id,
+        details=values,
+    )
     return company

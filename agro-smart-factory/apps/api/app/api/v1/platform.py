@@ -36,11 +36,13 @@ def list_companies(db: DbSession, _: PlatformAdmin) -> list[dict[str, object]]:
     out = []
     for c in db.scalars(select(Company).where(Company.deleted_at.is_(None)).order_by(Company.name)):
         sub = subs.get(c.id)
-        out.append({
-            **CompanyOut.model_validate(c).model_dump(),
-            "active_users": stats.get(c.id, 0),
-            "subscription": SubscriptionOut.model_validate(sub).model_dump() if sub else None,
-        })
+        out.append(
+            {
+                **CompanyOut.model_validate(c).model_dump(),
+                "active_users": stats.get(c.id, 0),
+                "subscription": SubscriptionOut.model_validate(sub).model_dump() if sub else None,
+            }
+        )
     return out
 
 
@@ -59,8 +61,15 @@ def update_company(company_id: uuid.UUID, data: CompanyUpdateIn, db: DbSession, 
     company = svc.get_company(db, company_id)
     for k, v in data.model_dump(exclude_unset=True).items():
         setattr(company, k, v)
-    audit(db, "company.updated", tenant_id=company.id, user_id=admin.id, entity_type="company",
-          entity_id=company.id, details=data.model_dump(exclude_unset=True, mode="json"))
+    audit(
+        db,
+        "company.updated",
+        tenant_id=company.id,
+        user_id=admin.id,
+        entity_type="company",
+        entity_id=company.id,
+        details=data.model_dump(exclude_unset=True, mode="json"),
+    )
     return company
 
 
@@ -75,11 +84,11 @@ def activate(company_id: uuid.UUID, db: DbSession, admin: PlatformAdmin) -> Comp
 
 
 @router.put("/companies/{company_id}/subscription", response_model=SubscriptionOut)
-def set_subscription(company_id: uuid.UUID, data: SubscriptionIn, db: DbSession, admin: PlatformAdmin
-                     ) -> Subscription:
+def set_subscription(company_id: uuid.UUID, data: SubscriptionIn, db: DbSession, admin: PlatformAdmin) -> Subscription:
     svc.get_company(db, company_id)
-    sub = db.scalars(select(Subscription).where(Subscription.company_id == company_id)
-                     .order_by(Subscription.starts_at.desc())).first()
+    sub = db.scalars(
+        select(Subscription).where(Subscription.company_id == company_id).order_by(Subscription.starts_at.desc())
+    ).first()
     if sub is None:
         sub = Subscription(company_id=company_id, **data.model_dump())
         db.add(sub)
@@ -87,8 +96,15 @@ def set_subscription(company_id: uuid.UUID, data: SubscriptionIn, db: DbSession,
         for k, v in data.model_dump().items():
             setattr(sub, k, v)
     db.flush()
-    audit(db, "subscription.updated", tenant_id=company_id, user_id=admin.id, entity_type="subscription",
-          entity_id=sub.id, details=data.model_dump(mode="json"))
+    audit(
+        db,
+        "subscription.updated",
+        tenant_id=company_id,
+        user_id=admin.id,
+        entity_type="subscription",
+        entity_id=sub.id,
+        details=data.model_dump(mode="json"),
+    )
     return sub
 
 

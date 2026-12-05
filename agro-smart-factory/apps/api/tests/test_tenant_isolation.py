@@ -41,8 +41,16 @@ def test_cannot_manage_foreign_user(tenant_a: Tenant, tenant_b: Tenant, client):
 
 def test_user_with_two_memberships_switches_explicitly(client, root_headers, tenant_a: Tenant, tenant_b: Tenant):
     # Add tenant_a's admin to tenant_b as viewer → tenant chosen by header, validated server-side.
-    r = client.post(f"/api/v1/platform/companies/{tenant_b.id}/users", headers=root_headers, json={
-        "email": tenant_a.admin_email, "full_name": "Admin A", "password": "Ignored-Pass-123", "role_code": "viewer"})
+    r = client.post(
+        f"/api/v1/platform/companies/{tenant_b.id}/users",
+        headers=root_headers,
+        json={
+            "email": tenant_a.admin_email,
+            "full_name": "Admin A",
+            "password": "Ignored-Pass-123",
+            "role_code": "viewer",
+        },
+    )
     assert r.status_code == 201
     headers_b = {**tenant_a.headers, "X-Tenant-Id": tenant_b.id}
     me = client.get("/api/v1/auth/me", headers=headers_b).json()
@@ -52,6 +60,7 @@ def test_user_with_two_memberships_switches_explicitly(client, root_headers, ten
 
 
 # ---------------------------------------------------------------- raw RLS (database layer)
+
 
 @pytest.fixture()
 def app_conn():
@@ -79,8 +88,10 @@ def test_rls_blocks_cross_tenant_insert(app_conn, tenant_a: Tenant, tenant_b: Te
     app_conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": tenant_a.id})
     with pytest.raises(ProgrammingError, match="row-level security"):
         app_conn.execute(
-            text("INSERT INTO sites (id, tenant_id, code, name, kind, is_active, created_at, updated_at) "
-                 "VALUES (:id, :tid, 'X', 'X', 'factory', true, now(), now())"),
+            text(
+                "INSERT INTO sites (id, tenant_id, code, name, kind, is_active, created_at, updated_at) "
+                "VALUES (:id, :tid, 'X', 'X', 'factory', true, now(), now())"
+            ),
             {"id": str(uuid.uuid4()), "tid": tenant_b.id},
         )
     trans.rollback()
@@ -106,9 +117,12 @@ def test_every_tenant_table_has_rls(app_conn):
 
     expected = {t for t in Base.metadata.tables if t not in m.GLOBAL_TABLES}
     with app_conn.begin():
-        rows = app_conn.execute(text(
-            "SELECT c.relname FROM pg_class c JOIN pg_policies p ON p.tablename = c.relname "
-            "WHERE c.relrowsecurity AND c.relforcerowsecurity AND p.policyname = 'tenant_isolation'"))
+        rows = app_conn.execute(
+            text(
+                "SELECT c.relname FROM pg_class c JOIN pg_policies p ON p.tablename = c.relname "
+                "WHERE c.relrowsecurity AND c.relforcerowsecurity AND p.policyname = 'tenant_isolation'"
+            )
+        )
         protected = {r[0] for r in rows}
     assert expected - protected == set()
 

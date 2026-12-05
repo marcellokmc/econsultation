@@ -82,9 +82,7 @@ class Role(UUIDPk, Timestamps, Base):
     description: Mapped[str | None] = mapped_column(Text)
     is_system: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    permissions: Mapped[list["RolePermission"]] = relationship(
-        cascade="all, delete-orphan", lazy="selectin"
-    )
+    permissions: Mapped[list["RolePermission"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
 
 
 class RolePermission(Base):

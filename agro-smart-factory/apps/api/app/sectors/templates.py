@@ -133,8 +133,7 @@ SECTORS: dict[str, SectorTemplate] = {
                 "process_step": "Séchage",
                 "hazard_type": "biological",
                 "hazard_description": (
-                    "Humidité résiduelle favorisant le développement de moisissures et la "
-                    "production de mycotoxines."
+                    "Humidité résiduelle favorisant le développement de moisissures et la production de mycotoxines."
                 ),
                 "parameter": "Humidité du produit séché",
                 "unit": "%",
@@ -144,8 +143,7 @@ SECTORS: dict[str, SectorTemplate] = {
                 "monitoring_frequency": "Chaque lot de séchage",
                 "monitoring_method": "Humidimètre ou dessiccateur sur échantillon représentatif",
                 "corrective_action": (
-                    "Prolonger le séchage et recontrôler ; bloquer le lot tant que l'humidité "
-                    "dépasse la limite."
+                    "Prolonger le séchage et recontrôler ; bloquer le lot tant que l'humidité dépasse la limite."
                 ),
                 "verification_method": "Étalonnage mensuel de l'humidimètre, revue des enregistrements",
             },
@@ -164,8 +162,7 @@ SECTORS: dict[str, SectorTemplate] = {
                 "monitoring_frequency": "Début et fin de poste",
                 "monitoring_method": "Inspection visuelle de l'intégrité du tamis et contrôle de la maille",
                 "corrective_action": (
-                    "Remplacer le tamis endommagé et retamiser la production depuis le dernier "
-                    "contrôle conforme."
+                    "Remplacer le tamis endommagé et retamiser la production depuis le dernier contrôle conforme."
                 ),
                 "verification_method": "Revue hebdomadaire des fiches de contrôle par le responsable qualité",
             },
@@ -264,8 +261,7 @@ SECTORS: dict[str, SectorTemplate] = {
                 "monitoring_frequency": "Chaque livraison",
                 "monitoring_method": "Test rapide (bandelette ou ELISA) sur échantillon composite",
                 "corrective_action": (
-                    "Refuser ou isoler la livraison ; confirmation par laboratoire ; information "
-                    "du fournisseur."
+                    "Refuser ou isoler la livraison ; confirmation par laboratoire ; information du fournisseur."
                 ),
                 "verification_method": "Analyse de confirmation en laboratoire accrédité (périodique)",
             },
@@ -343,8 +339,7 @@ SECTORS: dict[str, SectorTemplate] = {
     "dairy": {
         "label": "Lait et produits laitiers",
         "description": (
-            "Collecte et transformation du lait (lait pasteurisé, yaourt, lait caillé, fromage "
-            "local) en mini-laiterie."
+            "Collecte et transformation du lait (lait pasteurisé, yaourt, lait caillé, fromage local) en mini-laiterie."
         ),
         "default_stock_strategy": "FEFO",
         "units": [
@@ -381,9 +376,7 @@ SECTORS: dict[str, SectorTemplate] = {
                 "target_value": Decimal("75"),
                 "monitoring_frequency": "En continu, relevé à chaque lot",
                 "monitoring_method": "Thermomètre enregistreur étalonné en sortie de chambreur",
-                "corrective_action": (
-                    "Recycler ou repasteuriser le lait ; isoler le lot ; vérifier l'équipement."
-                ),
+                "corrective_action": ("Recycler ou repasteuriser le lait ; isoler le lot ; vérifier l'équipement."),
                 "verification_method": "Test phosphatase alcaline sur produit, étalonnage des sondes",
             },
             {
@@ -417,9 +410,7 @@ SECTORS: dict[str, SectorTemplate] = {
                 "target_value": Decimal("4"),
                 "monitoring_frequency": "Deux fois par jour",
                 "monitoring_method": "Thermomètre étalonné, enregistreur de chambre froide",
-                "corrective_action": (
-                    "Évaluer la durée de dépassement ; isoler les produits ; réparer le froid."
-                ),
+                "corrective_action": ("Évaluer la durée de dépassement ; isoler les produits ; réparer le froid."),
                 "verification_method": "Étalonnage des thermomètres, revue des relevés",
             },
             {
@@ -517,9 +508,7 @@ SECTORS: dict[str, SectorTemplate] = {
                 "target_value": Decimal("90"),
                 "monitoring_frequency": "Chaque lot",
                 "monitoring_method": "Thermomètre étalonné au cœur de la cuve ou en sortie d'échangeur",
-                "corrective_action": (
-                    "Repasteuriser ; isoler les bouteilles remplies depuis le dernier contrôle."
-                ),
+                "corrective_action": ("Repasteuriser ; isoler les bouteilles remplies depuis le dernier contrôle."),
                 "verification_method": "Étalonnage des thermomètres, analyses microbiologiques périodiques",
             },
             {
@@ -538,9 +527,7 @@ SECTORS: dict[str, SectorTemplate] = {
                 "target_value": Decimal("3.8"),
                 "monitoring_frequency": "Chaque lot",
                 "monitoring_method": "pH-mètre étalonné",
-                "corrective_action": (
-                    "Ajuster l'acidité (acide citrique) avant pasteurisation ; sinon bloquer."
-                ),
+                "corrective_action": ("Ajuster l'acidité (acide citrique) avant pasteurisation ; sinon bloquer."),
                 "verification_method": "Étalonnage quotidien du pH-mètre",
             },
             {
@@ -888,9 +875,7 @@ SECTORS: dict[str, SectorTemplate] = {
                 "point_type": "CCP",
                 "process_step": "Huile avant conditionnement",
                 "hazard_type": "chemical",
-                "hazard_description": (
-                    "Oxydation de l'huile (surchauffe, stockage) formant des composés nocifs."
-                ),
+                "hazard_description": ("Oxydation de l'huile (surchauffe, stockage) formant des composés nocifs."),
                 "parameter": "Indice de peroxyde",
                 "unit": "meq O2/kg",
                 "critical_min": None,
@@ -980,6 +965,4 @@ def get_sector(code: str) -> SectorTemplate:
     try:
         return SECTORS[code]
     except KeyError:
-        raise KeyError(
-            f"Filière inconnue : {code!r}. Filières disponibles : {', '.join(SECTOR_CODES)}"
-        ) from None
+        raise KeyError(f"Filière inconnue : {code!r}. Filières disponibles : {', '.join(SECTOR_CODES)}") from None

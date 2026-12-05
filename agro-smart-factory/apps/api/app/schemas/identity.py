@@ -8,9 +8,7 @@ from pydantic import EmailStr, Field
 
 from app.schemas.common import In, Out
 
-SectorCode = Literal[
-    "spices", "cereals", "dairy", "beverages", "fruits_vegetables", "packaged_food", "edible_oils"
-]
+SectorCode = Literal["spices", "cereals", "dairy", "beverages", "fruits_vegetables", "packaged_food", "edible_oils"]
 
 
 class LoginIn(In):

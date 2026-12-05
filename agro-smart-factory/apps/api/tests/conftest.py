@@ -5,8 +5,9 @@ import uuid
 from collections.abc import Iterator
 from typing import Any
 
-OWNER_URL = os.environ.get("TEST_DATABASE_OWNER_URL",
-                           "postgresql+psycopg://asf_owner:asf_owner_dev@localhost:5432/asf_test")
+OWNER_URL = os.environ.get(
+    "TEST_DATABASE_OWNER_URL", "postgresql+psycopg://asf_owner:asf_owner_dev@localhost:5432/asf_test"
+)
 APP_URL = os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://asf_app:asf_app_dev@localhost:5432/asf_test")
 os.environ["DATABASE_URL"] = APP_URL
 os.environ["DATABASE_OWNER_URL"] = OWNER_URL
@@ -15,11 +16,11 @@ os.environ["AI_PROVIDER"] = "rule-based"
 os.environ["STORAGE_LOCAL_PATH"] = "/tmp/asf-test-storage"  # noqa: S108
 
 import pytest  # noqa: E402
-from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 
+from alembic import command  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 
 get_settings.cache_clear()
@@ -73,8 +74,9 @@ def platform_admin(app: Any) -> dict[str, str]:
     email = "root@platform.example.com"
     with session_scope() as db:
         sync_permissions_and_roles(db)
-        db.add(User(email=email, full_name="Platform Root", password_hash=hash_password(PASSWORD),
-                    is_platform_admin=True))
+        db.add(
+            User(email=email, full_name="Platform Root", password_hash=hash_password(PASSWORD), is_platform_admin=True)
+        )
     return {"email": email, "password": PASSWORD}
 
 
@@ -96,9 +98,11 @@ class Tenant:
 
     def add_user(self, role_code: str) -> dict[str, str]:
         email = f"{role_code}-{uuid.uuid4().hex[:8]}@example.com"
-        r = self.client.post("/api/v1/company/users", headers=self.headers,
-                             json={"email": email, "full_name": f"User {role_code}", "password": PASSWORD,
-                                   "role_code": role_code})
+        r = self.client.post(
+            "/api/v1/company/users",
+            headers=self.headers,
+            json={"email": email, "full_name": f"User {role_code}", "password": PASSWORD, "role_code": role_code},
+        )
         assert r.status_code == 201, r.text
         return {**login(self.client, email), "X-Tenant-Id": self.id}
 
@@ -121,14 +125,21 @@ class Tenant:
         return r.json()
 
 
-def make_tenant(client: TestClient, admin_headers: dict[str, str], sector: str = "spices",
-                plan: str = "pro") -> Tenant:
+def make_tenant(client: TestClient, admin_headers: dict[str, str], sector: str = "spices", plan: str = "pro") -> Tenant:
     suffix = uuid.uuid4().hex[:8]
     email = f"admin-{suffix}@{sector}.example.com"
-    r = client.post("/api/v1/platform/companies", headers=admin_headers, json={
-        "name": f"Entreprise {sector} {suffix}", "sector": sector, "plan": plan,
-        "admin_email": email, "admin_full_name": "Admin Test", "admin_password": PASSWORD,
-    })
+    r = client.post(
+        "/api/v1/platform/companies",
+        headers=admin_headers,
+        json={
+            "name": f"Entreprise {sector} {suffix}",
+            "sector": sector,
+            "plan": plan,
+            "admin_email": email,
+            "admin_full_name": "Admin Test",
+            "admin_password": PASSWORD,
+        },
+    )
     assert r.status_code == 201, r.text
     return Tenant(client, r.json(), email)
 

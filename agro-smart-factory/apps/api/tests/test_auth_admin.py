@@ -46,16 +46,22 @@ def test_requires_auth(client):
 def test_expired_token_rejected(client, tenant_a: Tenant):
     s = get_settings()
     me = client.get("/api/v1/auth/me", headers=tenant_a.headers).json()
-    token = jwt.encode({"sub": me["id"], "type": "access", "exp": datetime.now(UTC) - timedelta(seconds=5)},
-                       s.jwt_secret, algorithm=s.jwt_algorithm)
+    token = jwt.encode(
+        {"sub": me["id"], "type": "access", "exp": datetime.now(UTC) - timedelta(seconds=5)},
+        s.jwt_secret,
+        algorithm=s.jwt_algorithm,
+    )
     r = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 401
 
 
 def test_forged_token_rejected(client, tenant_a: Tenant):
     me = client.get("/api/v1/auth/me", headers=tenant_a.headers).json()
-    token = jwt.encode({"sub": me["id"], "type": "access", "exp": datetime.now(UTC) + timedelta(minutes=5)},
-                       "another-secret-another-secret-another-secret", algorithm="HS256")
+    token = jwt.encode(
+        {"sub": me["id"], "type": "access", "exp": datetime.now(UTC) + timedelta(minutes=5)},
+        "another-secret-another-secret-another-secret",
+        algorithm="HS256",
+    )
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
 
 
@@ -80,8 +86,11 @@ def test_logout_revokes_refresh(client, tenant_a: Tenant):
 
 def test_change_password(client, tenant_a: Tenant):
     new = "An0ther-Secret-Pass!"
-    r = client.post("/api/v1/auth/change-password", headers=tenant_a.headers,
-                    json={"current_password": PASSWORD, "new_password": new})
+    r = client.post(
+        "/api/v1/auth/change-password",
+        headers=tenant_a.headers,
+        json={"current_password": PASSWORD, "new_password": new},
+    )
     assert r.status_code == 200
     login(client, tenant_a.admin_email, new)
     r = client.post("/api/v1/auth/login", json={"email": tenant_a.admin_email, "password": PASSWORD})
@@ -104,8 +113,9 @@ def test_platform_admin_lists_and_suspends(client, root_headers, tenant_a: Tenan
     r = client.get("/api/v1/platform/companies", headers=root_headers)
     assert r.status_code == 200
     assert any(c["id"] == tenant_a.id for c in r.json())
-    r = client.post(f"/api/v1/platform/companies/{tenant_a.id}/suspend", headers=root_headers,
-                    json={"reason": "Impayé"})
+    r = client.post(
+        f"/api/v1/platform/companies/{tenant_a.id}/suspend", headers=root_headers, json={"reason": "Impayé"}
+    )
     assert r.json()["status"] == "suspended"
     # suspended company → 403 for its members
     assert client.get("/api/v1/company", headers=tenant_a.headers).status_code == 403
@@ -115,12 +125,17 @@ def test_platform_admin_lists_and_suspends(client, root_headers, tenant_a: Tenan
 
 def test_subscription_quota(client, root_headers):
     t = make_tenant(client, root_headers, "cereals", plan="starter")  # max 5 users
-    r = client.put(f"/api/v1/platform/companies/{t.id}/subscription", headers=root_headers, json={
-        "plan": "starter", "status": "active", "max_users": 2, "max_sites": 1, "monthly_price": 25000})
+    r = client.put(
+        f"/api/v1/platform/companies/{t.id}/subscription",
+        headers=root_headers,
+        json={"plan": "starter", "status": "active", "max_users": 2, "max_sites": 1, "monthly_price": 25000},
+    )
     assert r.status_code == 200
     t.add_user("operator")  # 2nd user
-    r = t.post("/company/users", {"email": "third@example.com", "full_name": "Third", "password": PASSWORD,
-                                  "role_code": "viewer"})
+    r = t.post(
+        "/company/users",
+        {"email": "third@example.com", "full_name": "Third", "password": PASSWORD, "role_code": "viewer"},
+    )
     assert r.status_code == 409
 
 
@@ -132,8 +147,11 @@ def test_operator_cannot_manage_users(tenant_a: Tenant, client):
 
 
 def test_custom_role(tenant_a: Tenant, client):
-    role = tenant_a.ok("post", "/company/roles", {"code": "lab_tech", "name": "Laborantin",
-                                                  "permissions": ["quality.read", "quality.write"]})
+    role = tenant_a.ok(
+        "post",
+        "/company/roles",
+        {"code": "lab_tech", "name": "Laborantin", "permissions": ["quality.read", "quality.write"]},
+    )
     assert role["permissions"] == ["quality.read", "quality.write"]
     user = tenant_a.add_user("lab_tech")
     me = client.get("/api/v1/auth/me", headers=user).json()

@@ -15,8 +15,9 @@ def q4(value: Decimal) -> Decimal:
     return value.quantize(Q4, rounding=ROUND_HALF_UP)
 
 
-def convert_between_units(quantity: Decimal, from_unit: Unit, to_unit: Unit, density_kg_per_l: Decimal | None
-                          = None) -> Decimal:
+def convert_between_units(
+    quantity: Decimal, from_unit: Unit, to_unit: Unit, density_kg_per_l: Decimal | None = None
+) -> Decimal:
     """Pure conversion between two generic units (density in kg/L for mass↔volume)."""
     if from_unit.id == to_unit.id:
         return quantity
@@ -45,9 +46,7 @@ def to_item_base(db: Session, item: Item, quantity: Decimal, unit: Unit) -> Deci
     if unit.id == item.base_unit_id:
         return q4(quantity)
     specific = db.scalars(
-        select(ItemUnitConversion).where(
-            ItemUnitConversion.item_id == item.id, ItemUnitConversion.unit_id == unit.id
-        )
+        select(ItemUnitConversion).where(ItemUnitConversion.item_id == item.id, ItemUnitConversion.unit_id == unit.id)
     ).first()
     if specific is not None:
         return q4(quantity * specific.factor)

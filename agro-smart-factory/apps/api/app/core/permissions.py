@@ -63,8 +63,15 @@ SYSTEM_ROLES: dict[str, tuple[str, list[str]]] = {
         "Responsable production",
         _module("production", "recipes")
         + _module("catalog", "stock", "quality", "maintenance", "traceability", "energy", "hr", read_only=True)
-        + ["catalog.write", "stock.write", "dashboard.read", "reports.read", "documents.read", "ai.use",
-           "finance.read"],
+        + [
+            "catalog.write",
+            "stock.write",
+            "dashboard.read",
+            "reports.read",
+            "documents.read",
+            "ai.use",
+            "finance.read",
+        ],
     ),
     "quality_manager": (
         "Responsable qualité",
@@ -74,27 +81,45 @@ SYSTEM_ROLES: dict[str, tuple[str, list[str]]] = {
     ),
     "storekeeper": (
         "Magasinier",
-        _module("stock") + ["catalog.read", "catalog.write", "traceability.read", "production.read",
-                            "quality.read", "dashboard.read", "documents.read"],
+        _module("stock")
+        + [
+            "catalog.read",
+            "catalog.write",
+            "traceability.read",
+            "production.read",
+            "quality.read",
+            "dashboard.read",
+            "documents.read",
+        ],
     ),
     "operator": (
         "Opérateur de production",
-        ["production.read", "production.execute", "stock.read", "catalog.read", "quality.read",
-         "quality.write", "energy.write", "energy.read", "documents.read"],
+        [
+            "production.read",
+            "production.execute",
+            "stock.read",
+            "catalog.read",
+            "quality.read",
+            "quality.write",
+            "energy.write",
+            "energy.read",
+            "documents.read",
+        ],
     ),
     "maintenance_tech": (
         "Technicien maintenance",
-        _module("maintenance") + ["catalog.read", "stock.read", "energy.read", "energy.write",
-                                  "documents.read", "dashboard.read"],
+        _module("maintenance")
+        + ["catalog.read", "stock.read", "energy.read", "energy.write", "documents.read", "dashboard.read"],
     ),
     "sales": (
         "Commercial / ADV",
-        _module("sales") + ["catalog.read", "stock.read", "traceability.read", "dashboard.read",
-                            "documents.read", "ai.use"],
+        _module("sales")
+        + ["catalog.read", "stock.read", "traceability.read", "dashboard.read", "documents.read", "ai.use"],
     ),
     "finance": (
         "Contrôle de gestion",
-        _module("finance") + _module("production", "stock", "sales", "maintenance", "energy", read_only=True)
+        _module("finance")
+        + _module("production", "stock", "sales", "maintenance", "energy", read_only=True)
         + ["catalog.read", "dashboard.read", "reports.read", "ai.use", "invoices.write"],
     ),
     "hr": ("Ressources humaines", _module("hr") + ["dashboard.read", "documents.read"]),

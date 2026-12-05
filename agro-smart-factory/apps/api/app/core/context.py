@@ -35,9 +35,7 @@ def get_db() -> Iterator[Session]:
 DbSession = Annotated[Session, Depends(get_db)]
 
 
-def get_current_user(
-    db: DbSession, creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
-) -> User:
+def get_current_user(db: DbSession, creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> User:
     if creds is None or creds.scheme.lower() != "bearer":
         raise Unauthorized("Authentification requise")
     payload = decode_access_token(creds.credentials)

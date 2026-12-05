@@ -98,7 +98,8 @@ def audit_ctx(ctx: TenantContext, action: str, entity_type: str, entity_id: Any,
         user_id=ctx.user_id,
         entity_type=entity_type,
         entity_id=entity_id,
-        details={k: (str(v) if not isinstance(v, int | float | bool | type(None) | str) else v)
-                 for k, v in details.items()},
+        details={
+            k: (str(v) if not isinstance(v, int | float | bool | type(None) | str) else v) for k, v in details.items()
+        },
         ip_address=ctx.ip_address,
     )

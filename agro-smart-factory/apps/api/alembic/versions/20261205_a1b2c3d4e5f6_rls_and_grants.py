@@ -20,19 +20,72 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 TENANT_TABLES = [
-    "ai_audit_logs", "ai_conversations", "ai_messages", "attendances", "corrective_actions",
-    "customer_complaints", "customer_prices", "customers", "document_access_logs", "document_sequences",
-    "document_versions", "documents", "employees", "energy_readings", "haccp_monitoring_records",
-    "haccp_points", "inventory_count_lines", "inventory_counts", "invoice_lines", "invoices",
-    "item_categories", "item_unit_conversions", "items", "lot_release_decisions", "machines",
-    "maintenance_orders", "maintenance_part_usages", "maintenance_plans", "non_conformities",
-    "notifications", "positions", "production_consumptions", "production_lines", "production_losses",
-    "production_operators", "production_orders", "production_records", "purchase_order_lines",
-    "purchase_orders", "qualifications", "quality_audits", "quality_check_results", "quality_checkpoints",
-    "quality_checks", "quality_plans", "receipt_lines", "receipts", "recipe_lines", "recipe_versions",
-    "recipes", "sales_order_lines", "sales_orders", "shipment_lines", "shipments", "sites", "stock_lots",
-    "stock_movements", "suppliers", "sync_operations", "teams", "traceability_events",
-    "training_participations", "trainings", "units", "warehouses", "waste_records",
+    "ai_audit_logs",
+    "ai_conversations",
+    "ai_messages",
+    "attendances",
+    "corrective_actions",
+    "customer_complaints",
+    "customer_prices",
+    "customers",
+    "document_access_logs",
+    "document_sequences",
+    "document_versions",
+    "documents",
+    "employees",
+    "energy_readings",
+    "haccp_monitoring_records",
+    "haccp_points",
+    "inventory_count_lines",
+    "inventory_counts",
+    "invoice_lines",
+    "invoices",
+    "item_categories",
+    "item_unit_conversions",
+    "items",
+    "lot_release_decisions",
+    "machines",
+    "maintenance_orders",
+    "maintenance_part_usages",
+    "maintenance_plans",
+    "non_conformities",
+    "notifications",
+    "positions",
+    "production_consumptions",
+    "production_lines",
+    "production_losses",
+    "production_operators",
+    "production_orders",
+    "production_records",
+    "purchase_order_lines",
+    "purchase_orders",
+    "qualifications",
+    "quality_audits",
+    "quality_check_results",
+    "quality_checkpoints",
+    "quality_checks",
+    "quality_plans",
+    "receipt_lines",
+    "receipts",
+    "recipe_lines",
+    "recipe_versions",
+    "recipes",
+    "sales_order_lines",
+    "sales_orders",
+    "shipment_lines",
+    "shipments",
+    "sites",
+    "stock_lots",
+    "stock_movements",
+    "suppliers",
+    "sync_operations",
+    "teams",
+    "traceability_events",
+    "training_participations",
+    "trainings",
+    "units",
+    "warehouses",
+    "waste_records",
 ]
 
 TENANT_EXPR = "NULLIF(current_setting('app.tenant_id', true), '')::uuid"
@@ -52,8 +105,10 @@ def upgrade() -> None:
     op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO asf_app")
     op.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO asf_app")
     # The ledger and audit journals are append-only for the application role.
-    op.execute("REVOKE UPDATE, DELETE ON stock_movements, audit_logs, traceability_events, "
-               "lot_release_decisions, ai_audit_logs FROM asf_app")
+    op.execute(
+        "REVOKE UPDATE, DELETE ON stock_movements, audit_logs, traceability_events, "
+        "lot_release_decisions, ai_audit_logs FROM asf_app"
+    )
     op.execute("REVOKE ALL ON alembic_version FROM asf_app")
 
     for table in TENANT_TABLES:

@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
-from app.api.v1 import auth, catalog, company, platform, production, quality, sales, stock
+from app.api.v1 import auth, catalog, company, operations, platform, production, quality, sales, stock
 
 api_router = APIRouter(prefix="/api/v1")
-for module in (auth, platform, company, catalog, stock, production, quality, sales):
+for module in (auth, platform, company, catalog, stock, production, quality, sales, operations):
     api_router.include_router(module.router)

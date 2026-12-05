@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     ai_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     ai_refusal_fallback: bool = True
     openai_api_key: str | None = None
-    openai_model: str = "gpt-4o-mini"
+    openai_model: str | None = None
     ai_max_tool_iterations: int = 6
     forecast_min_history_points: int = 8
 

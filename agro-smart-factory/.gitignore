@@ -22,3 +22,8 @@ apps/web/test-results/
 apps/web/playwright-report/
 # OS
 .DS_Store
+
+# Backups contain business data
+backups/
+*.dump
+*.dump.sha256

@@ -1,0 +1,73 @@
+# AGRO SMART FACTORY — CI (backend tests on a real PostgreSQL with RLS, lint, frontend checks).
+# Trigger: manual only (Actions tab → Run workflow). GitHub Actions minutes can be billed on private
+# repositories, so automatic triggers are left for the project owner to enable:
+#   on: { push: { branches: [main] }, pull_request: { paths: ["agro-smart-factory/**"] } }
+name: agro-smart-factory-ci
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asf-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: agro-smart-factory/apps/api
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-superuser
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGPASSWORD: ci-only-superuser
+      TEST_DATABASE_OWNER_URL: postgresql+psycopg://asf_owner:ci_owner@localhost:5432/asf_test
+      TEST_DATABASE_URL: postgresql+psycopg://asf_app:ci_app@localhost:5432/asf_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Create roles and test database (owner + non-owner app role without BYPASSRLS)
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE asf_owner LOGIN PASSWORD 'ci_owner' CREATEDB;
+          CREATE ROLE asf_app LOGIN PASSWORD 'ci_app' NOSUPERUSER NOBYPASSRLS;
+          CREATE DATABASE asf_test OWNER asf_owner;
+          \c asf_test
+          GRANT CONNECT ON DATABASE asf_test TO asf_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE asf_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO asf_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE asf_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO asf_app;
+          SQL
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q --cov=app --cov-report=term-missing:skip-covered
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: agro-smart-factory/apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: agro-smart-factory/apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build

@@ -24,6 +24,7 @@ from app.models.quality import (
 )
 from app.models.stock import StockLot
 from app.services.common import audit_ctx, get_owned, next_number
+from app.services.integrations import emit
 from app.services.stock import trace_event
 
 OPEN_NC = ("open", "investigating", "action_pending")
@@ -302,6 +303,19 @@ def create_nc(
     ctx.db.add(nc)
     ctx.db.flush()
     audit_ctx(ctx, "quality.nc_created", "non_conformity", nc.id, severity=severity, source=source)
+    emit(
+        ctx,
+        "quality.nc_created",
+        {
+            "nc_id": nc.id,
+            "number": nc.number,
+            "severity": severity,
+            "source": source,
+            "title": nc.title,
+            "lot_id": lot_id,
+            "production_order_id": production_order_id,
+        },
+    )
     return nc
 
 
@@ -407,6 +421,19 @@ def _set_lot_status(
     )
     audit_ctx(
         ctx, f"quality.lot_{decision}", "stock_lot", lot.id, lot=lot.lot_number, reason=reason, automatic=automatic
+    )
+    emit(
+        ctx,
+        "quality.lot_decision",
+        {
+            "lot_id": lot.id,
+            "lot_number": lot.lot_number,
+            "item_id": lot.item_id,
+            "decision": decision,
+            "previous": rec.previous_status,
+            "reason": reason,
+            "automatic": automatic,
+        },
     )
     ctx.db.flush()
     return rec

@@ -26,6 +26,7 @@ from app.models.production import (
 from app.models.stock import StockLot
 from app.services import stock as stock_svc
 from app.services.common import audit_ctx, get_owned, next_number
+from app.services.integrations import emit
 from app.services.units import q4, to_item_base
 
 ZERO = Decimal("0")
@@ -186,7 +187,7 @@ def create_order(ctx: TenantContext, data: Any) -> ProductionOrder:
     if data.recipe_version_id:
         version = _approved_version(ctx, data.recipe_version_id, product.id)
     else:
-        version = ctx.db.scalars(
+        latest = ctx.db.scalars(
             select(RecipeVersion)
             .join(Recipe)
             .where(
@@ -197,8 +198,9 @@ def create_order(ctx: TenantContext, data: Any) -> ProductionOrder:
             )
             .order_by(RecipeVersion.approved_at.desc())
         ).first()
-        if version is None:
+        if latest is None:
             raise ValidationFailed("Aucune recette approuvée pour ce produit")
+        version = latest
     get_owned(ctx, Warehouse, data.source_warehouse_id, "Entrepôt source")
     get_owned(ctx, Warehouse, data.output_warehouse_id, "Entrepôt de sortie")
     if data.line_id:
@@ -431,6 +433,17 @@ def close_order(ctx: TenantContext, order_id: uuid.UUID) -> ProductionOrder:
     order.closed_at = datetime.now(UTC)
     audit_ctx(
         ctx, "production.closed", "production_order", order.id, number=order.number, actual_cost=order.actual_cost
+    )
+    emit(
+        ctx,
+        "production.order_closed",
+        {
+            "order_id": order.id,
+            "number": order.number,
+            "product_item_id": order.product_item_id,
+            "actual_cost": order.actual_cost,
+            "theoretical_cost": order.theoretical_cost,
+        },
     )
     ctx.db.flush()
     return order

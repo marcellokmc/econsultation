@@ -40,8 +40,8 @@ class OpenAIProvider:
                 resp = self.client.chat.completions.create(
                     model=self.model,
                     messages=messages,  # type: ignore[arg-type]
-                    tools=tools or openai.NOT_GIVEN,
-                )  # type: ignore[arg-type]
+                    tools=tools or openai.NOT_GIVEN,  # type: ignore[arg-type]
+                )
                 if resp.usage:
                     result.input_tokens = (result.input_tokens or 0) + resp.usage.prompt_tokens
                     result.output_tokens = (result.output_tokens or 0) + resp.usage.completion_tokens

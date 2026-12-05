@@ -288,17 +288,17 @@ def energy_indicators(ctx: TenantContext, date_from: date, date_to: date) -> dic
     from app.models.catalog import Unit
 
     units = {u.id: u.code for u in ctx.db.scalars(select(Unit).where(Unit.tenant_id == ctx.tenant_id))}
-    produced = [{"unit": units.get(uid, "?"), "quantity": q4(Decimal(qty))} for uid, qty in produced_rows]
+    produced: list[tuple[str, Decimal]] = [(units.get(uid, "?"), q4(Decimal(qty))) for uid, qty in produced_rows]
     intensity = []
     for (res, unit), v in by_res.items():
-        for p in produced:
-            if p["quantity"] > 0:
+        for p_unit, p_qty in produced:
+            if p_qty > 0:
                 intensity.append(
                     {
                         "resource_type": res,
                         "unit": unit,
-                        "product_unit": p["unit"],
-                        "per_unit_produced": q4(v["quantity"] / p["quantity"]),
+                        "product_unit": p_unit,
+                        "per_unit_produced": q4(v["quantity"] / p_qty),
                     }
                 )
     machines = {m.id: m.name for m in ctx.db.scalars(select(Machine).where(Machine.tenant_id == ctx.tenant_id))}
@@ -329,7 +329,7 @@ def energy_indicators(ctx: TenantContext, date_from: date, date_to: date) -> dic
             }
             for k, v in sorted(by_res.items())
         ],
-        "produced": produced,
+        "produced": [{"unit": u, "quantity": q} for u, q in produced],
         "intensity": intensity,
         "by_machine": [
             {

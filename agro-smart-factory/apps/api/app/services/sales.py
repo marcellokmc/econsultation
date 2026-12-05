@@ -23,6 +23,7 @@ from app.models.operations import (
 from app.models.stock import StockLot
 from app.services import stock as stock_svc
 from app.services.common import audit_ctx, get_owned, next_number
+from app.services.integrations import emit
 from app.services.units import q4
 
 ZERO = Decimal("0")
@@ -159,6 +160,17 @@ def ship(ctx: TenantContext, order_id: uuid.UUID, data: Any) -> Shipment:
     ctx.db.flush()
     ctx.db.refresh(shipment)
     audit_ctx(ctx, "sales.shipped", "shipment", shipment.id, number=shipment.number, order=order.number)
+    emit(
+        ctx,
+        "sales.shipment_created",
+        {
+            "shipment_id": shipment.id,
+            "number": shipment.number,
+            "order_number": order.number,
+            "customer_id": order.customer_id,
+            "lines": [{"item_id": li.item_id, "lot_id": li.lot_id, "quantity": li.quantity} for li in shipment.lines],
+        },
+    )
     return shipment
 
 

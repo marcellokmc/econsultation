@@ -157,7 +157,7 @@ def material_needs(ctx: TenantContext, horizon_days: int = 30) -> dict[str, Any]
                 "to_order": q4(shortage),
             }
         )
-    rows.sort(key=lambda r: -r["shortage"])
+    rows.sort(key=lambda r: -Decimal(str(r["shortage"])))
     return {
         "status": "ok",
         "kind": "material_needs",

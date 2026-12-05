@@ -410,9 +410,10 @@ def upsert_custom_role(ctx: TenantContext, data: Any, role_id: uuid.UUID | None 
         db.add(role)
         db.flush()
     else:
-        role = db.get(Role, role_id)
-        if role is None or role.tenant_id != ctx.tenant_id:
+        found = db.get(Role, role_id)
+        if found is None or found.tenant_id != ctx.tenant_id:
             raise NotFound("Rôle introuvable (les rôles système ne sont pas modifiables)")
+        role = found
         role.name, role.description = data.name, data.description
         db.execute(delete(RolePermission).where(RolePermission.role_id == role.id))
         db.flush()

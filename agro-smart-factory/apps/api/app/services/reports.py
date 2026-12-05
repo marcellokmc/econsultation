@@ -380,6 +380,16 @@ def _txt(v: Any) -> str:
     return str(v)
 
 
+_FORMULA_PREFIXES = ("=", "+", "@", "\t", "\r")
+
+
+def _safe(v: Any) -> Any:
+    """Neutralise spreadsheet formula injection from user-entered text (item names, NC titles…)."""
+    if isinstance(v, str) and v and (v.startswith(_FORMULA_PREFIXES) or (v[0] == "-" and not v[1:2].isdigit())):
+        return "'" + v
+    return v
+
+
 def to_xlsx(report: dict[str, Any]) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -388,6 +398,8 @@ def to_xlsx(report: dict[str, Any]) -> bytes:
     ws = wb.active
     assert ws is not None
     ws.title = "Rapport"
+    raw_append = ws.append
+    ws.append = lambda row: raw_append([_safe(v) for v in row])  # type: ignore[method-assign]
     head = PatternFill("solid", fgColor="122B35")
     ws.append([report["title"]])
     ws["A1"].font = Font(bold=True, size=14)

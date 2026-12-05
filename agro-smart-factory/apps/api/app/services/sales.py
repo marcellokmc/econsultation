@@ -22,7 +22,7 @@ from app.models.operations import (
 )
 from app.models.stock import StockLot
 from app.services import stock as stock_svc
-from app.services.common import audit_ctx, get_owned, next_number
+from app.services.common import audit_ctx, check_member, get_owned, next_number
 from app.services.integrations import emit
 from app.services.units import q4
 
@@ -57,6 +57,7 @@ def _line_total(qty: Decimal, price: Decimal, discount: Decimal) -> Decimal:
 
 def create_order(ctx: TenantContext, data: Any) -> SalesOrder:
     customer = get_owned(ctx, Customer, data.customer_id, "Client")
+    check_member(ctx, data.sales_rep_user_id)
     order = SalesOrder(
         tenant_id=ctx.tenant_id,
         number=next_number(ctx, "sales_order"),
@@ -99,8 +100,16 @@ def set_status(ctx: TenantContext, order_id: uuid.UUID, status: str) -> SalesOrd
     return order
 
 
+def _locked(ctx: TenantContext, obj: Any) -> Any:
+    """Re-read the row under FOR UPDATE: serialises concurrent shipments / invoicing / payments."""
+    model = type(obj)
+    ctx.db.execute(select(model.id).where(model.id == obj.id).with_for_update())  # plain row lock, no joins
+    ctx.db.refresh(obj)
+    return obj
+
+
 def ship(ctx: TenantContext, order_id: uuid.UUID, data: Any) -> Shipment:
-    order = get_owned(ctx, SalesOrder, order_id, "Commande")
+    order = _locked(ctx, get_owned(ctx, SalesOrder, order_id, "Commande"))
     if order.status not in ("confirmed", "partially_shipped"):
         raise Conflict("La commande doit être confirmée pour être expédiée")
     warehouse = get_owned(ctx, Warehouse, data.warehouse_id, "Entrepôt")
@@ -132,6 +141,8 @@ def ship(ctx: TenantContext, order_id: uuid.UUID, data: Any) -> Shipment:
                 raise ValidationFailed("Le lot ne correspond pas à l'article")
             if lot.quality_status != "released":
                 raise Conflict(f"Lot {lot.lot_number} non libéré par la qualité : expédition interdite")
+            if lot.expiry_date is not None and lot.expiry_date < datetime.now(UTC).date():
+                raise Conflict(f"Lot {lot.lot_number} périmé : expédition interdite")
             allocations = [stock_svc.Allocation(lot, q4(req.quantity))]
         else:
             allocations = stock_svc.allocate(ctx, item, warehouse, req.quantity)
@@ -175,7 +186,7 @@ def ship(ctx: TenantContext, order_id: uuid.UUID, data: Any) -> Shipment:
 
 
 def invoice_shipment(ctx: TenantContext, shipment_id: uuid.UUID, due_days: int) -> Invoice:
-    shipment = get_owned(ctx, Shipment, shipment_id, "Bon de livraison")
+    shipment = _locked(ctx, get_owned(ctx, Shipment, shipment_id, "Bon de livraison"))
     if ctx.db.scalar(
         select(func.count())
         .select_from(Invoice)
@@ -230,7 +241,7 @@ def invoice_shipment(ctx: TenantContext, shipment_id: uuid.UUID, due_days: int) 
 
 
 def record_payment(ctx: TenantContext, invoice_id: uuid.UUID, amount: Decimal) -> Invoice:
-    inv = get_owned(ctx, Invoice, invoice_id, "Facture")
+    inv = _locked(ctx, get_owned(ctx, Invoice, invoice_id, "Facture"))
     if inv.status == "cancelled":
         raise Conflict("Facture annulée")
     if amount <= 0 or inv.paid_amount + amount > inv.total_incl_tax:

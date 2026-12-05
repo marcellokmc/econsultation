@@ -80,7 +80,7 @@ class Tool:
     run: Callable[[TenantContext, Any], Any]
 
     def allowed(self, ctx: TenantContext) -> bool:
-        return any(ctx.has(p) for p in self.permissions)
+        return all(ctx.has(p) for p in self.permissions)  # every listed permission is required
 
     def json_schema(self) -> dict[str, Any]:
         schema = self.args.model_json_schema()
@@ -137,12 +137,7 @@ def _order_report(ctx: TenantContext, a: OrderNumberArgs) -> Any:
     ).first()
     if o is None:
         return {"error": f"OF {a.number} introuvable"}
-    report = prod_svc.order_report(ctx, o)
-    if not ctx.has("finance.read"):
-        report.pop("costs", None)
-        for m in report.get("materials", []):
-            m.pop("theoretical_cost", None)
-            m.pop("actual_cost", None)
+    report = prod_svc.redact_order_report(ctx, prod_svc.order_report(ctx, o))
     return report
 
 
@@ -315,7 +310,7 @@ TOOLS: tuple[Tool, ...] = (
         "forecast_material_needs",
         "Besoins matières prévisionnels",
         "Besoins matières déduits de la prévision des ventes et des recettes approuvées, comparés au stock.",
-        ("stock.read",),
+        ("stock.read", "recipes.read"),
         HorizonArgs,
         lambda c, a: forecast.material_needs(c, a.horizon_days),
     ),

@@ -1,7 +1,7 @@
 """Quality & HACCP. Limits are configured and validated by humans; lot release is ALWAYS a human decision."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -23,7 +23,7 @@ from app.models.quality import (
     QualityPlan,
 )
 from app.models.stock import StockLot
-from app.services.common import audit_ctx, get_owned, next_number
+from app.services.common import audit_ctx, check_member, get_owned, next_number
 from app.services.integrations import emit
 from app.services.stock import trace_event
 
@@ -204,6 +204,10 @@ def record_check(ctx: TenantContext, data: Any) -> QualityCheck:
     missing = [cp.name for cp in plan.checkpoints if cp.id not in given]
     if missing:
         raise ValidationFailed("Résultats manquants", {"missing": missing})
+    now = datetime.now(UTC)
+    if data.performed_at is not None and data.performed_at > now + timedelta(minutes=10):
+        # A future-dated "pass" would stay the latest check and mask later failures.
+        raise ValidationFailed("La date du contrôle ne peut pas être dans le futur")
     check = QualityCheck(
         tenant_id=ctx.tenant_id,
         plan_id=plan.id,
@@ -213,7 +217,7 @@ def record_check(ctx: TenantContext, data: Any) -> QualityCheck:
         performed_by=ctx.user_id,
         notes=data.notes,
         result="pass",
-        performed_at=data.performed_at or datetime.now(UTC),
+        performed_at=data.performed_at or now,
     )
     failures: list[QualityCheckpoint] = []
     for cp_id, r in given.items():
@@ -345,7 +349,14 @@ def update_nc(ctx: TenantContext, nc_id: uuid.UUID, data: Any) -> NonConformity:
     nc = get_owned(ctx, NonConformity, nc_id, "Non-conformité")
     if nc.status == "closed":
         raise Conflict("Non-conformité clôturée")
-    for k, v in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    if "severity" in changes and changes["severity"] != nc.severity:
+        # Severity drives lot-release blockers: only quality managers may change it, and it is audited.
+        ctx.require("quality.manage")
+        audit_ctx(
+            ctx, "quality.nc_severity_changed", "non_conformity", nc.id, previous=nc.severity, new=changes["severity"]
+        )
+    for k, v in changes.items():
         setattr(nc, k, v)
     return nc
 
@@ -371,6 +382,7 @@ def add_action(ctx: TenantContext, nc_id: uuid.UUID, data: Any) -> CorrectiveAct
     nc = get_owned(ctx, NonConformity, nc_id, "Non-conformité")
     if nc.status == "closed":
         raise Conflict("Non-conformité clôturée")
+    check_member(ctx, data.responsible_user_id)
     action = CorrectiveAction(tenant_id=ctx.tenant_id, non_conformity_id=nc.id, **data.model_dump())
     ctx.db.add(action)
     if nc.status == "open":

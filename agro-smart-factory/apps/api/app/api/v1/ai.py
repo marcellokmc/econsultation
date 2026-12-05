@@ -80,6 +80,7 @@ def forecast_endpoint(
         return ai_tools.to_jsonable(forecast.sales_forecast(ctx, item_id, horizon_days))
     ctx.require("stock.read")
     if kind == "material_needs":
+        ctx.require("recipes.read")  # need ÷ forecast would reveal recipe ratios
         return ai_tools.to_jsonable(forecast.material_needs(ctx, horizon_days))
     if item_id:
         get_owned(ctx, Item, item_id, "Article")

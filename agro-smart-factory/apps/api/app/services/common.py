@@ -8,8 +8,8 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.context import TenantContext
-from app.core.errors import NotFound
-from app.models.identity import AuditLog, DocumentSequence
+from app.core.errors import NotFound, ValidationFailed
+from app.models.identity import AuditLog, DocumentSequence, User, UserMembership
 
 T = TypeVar("T")
 
@@ -103,3 +103,22 @@ def audit_ctx(ctx: TenantContext, action: str, entity_type: str, entity_id: Any,
         },
         ip_address=ctx.ip_address,
     )
+
+
+def check_member(ctx: TenantContext, user_id: uuid.UUID | None) -> None:
+    """A user reference (sales rep, assignee, responsible) must be an active member of the current company."""
+    if user_id is None:
+        return
+    found = ctx.db.scalar(
+        select(func.count())
+        .select_from(UserMembership)
+        .join(User, User.id == UserMembership.user_id)
+        .where(
+            UserMembership.user_id == user_id,
+            UserMembership.company_id == ctx.tenant_id,
+            UserMembership.is_active.is_(True),
+            User.is_active.is_(True),
+        )
+    )
+    if not found:
+        raise ValidationFailed("Utilisateur inconnu dans cette entreprise")

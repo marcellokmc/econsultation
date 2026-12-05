@@ -151,6 +151,14 @@ def update_line(line_id: uuid.UUID, data: ProductionLineIn, ctx: PWrite) -> Prod
 # ------------------------------------------------------------------ orders
 
 
+def _order_out(ctx: TenantContext, order: ProductionOrder) -> OrderOut:
+    """Order costs (materials + labour) are finance data: hidden without finance.read."""
+    out = OrderOut.model_validate(order)
+    if not ctx.has("finance.read"):
+        out = out.model_copy(update={"theoretical_cost": None, "actual_cost": None})
+    return out
+
+
 @router.get("/production/orders", response_model=Page[OrderOut])
 def list_orders(
     ctx: PRead,
@@ -173,31 +181,30 @@ def list_orders(
         stmt = stmt.where(ProductionOrder.created_at < date_to)
     if q:
         stmt = stmt.where(ProductionOrder.number.ilike(f"%{q}%"))
-    return paginate(ctx.db, stmt.order_by(ProductionOrder.created_at.desc()), page, page_size)
+    result = paginate(ctx.db, stmt.order_by(ProductionOrder.created_at.desc()), page, page_size)
+    result["items"] = [_order_out(ctx, o) for o in result["items"]]
+    return result
 
 
 @router.post("/production/orders", response_model=OrderOut, status_code=201)
-def create_order(data: OrderIn, ctx: PWrite) -> ProductionOrder:
-    return svc.create_order(ctx, data)
+def create_order(data: OrderIn, ctx: PWrite) -> OrderOut:
+    return _order_out(ctx, svc.create_order(ctx, data))
 
 
 @router.get("/production/orders/{order_id}", response_model=OrderOut)
-def get_order(order_id: uuid.UUID, ctx: PRead) -> ProductionOrder:
-    return get_owned(ctx, ProductionOrder, order_id, "Ordre de fabrication")
+def get_order(order_id: uuid.UUID, ctx: PRead) -> OrderOut:
+    return _order_out(ctx, get_owned(ctx, ProductionOrder, order_id, "Ordre de fabrication"))
 
 
 @router.get("/production/orders/{order_id}/report")
 def order_report(order_id: uuid.UUID, ctx: PRead) -> dict[str, Any]:
     order = get_owned(ctx, ProductionOrder, order_id, "Ordre de fabrication")
-    report = svc.order_report(ctx, order)
-    if not ctx.has("finance.read") and not ctx.has("recipes.read"):
-        report.pop("costs")  # cost data restricted
-    return report
+    return svc.redact_order_report(ctx, svc.order_report(ctx, order))
 
 
 @router.post("/production/orders/{order_id}/start", response_model=OrderOut)
-def start(order_id: uuid.UUID, ctx: PExec) -> ProductionOrder:
-    return svc.start_order(ctx, order_id)
+def start(order_id: uuid.UUID, ctx: PExec) -> OrderOut:
+    return _order_out(ctx, svc.start_order(ctx, order_id))
 
 
 @router.post("/production/orders/{order_id}/consumptions", response_model=list[ConsumptionOut], status_code=201)
@@ -233,20 +240,20 @@ def operator(order_id: uuid.UUID, data: OperatorIn, ctx: PWrite) -> Any:
 
 
 @router.put("/production/orders/{order_id}/times", response_model=OrderOut)
-def times(order_id: uuid.UUID, data: TimesIn, ctx: PExec) -> ProductionOrder:
-    return svc.update_times(ctx, order_id, data)
+def times(order_id: uuid.UUID, data: TimesIn, ctx: PExec) -> OrderOut:
+    return _order_out(ctx, svc.update_times(ctx, order_id, data))
 
 
 @router.post("/production/orders/{order_id}/complete", response_model=OrderOut)
-def complete(order_id: uuid.UUID, ctx: PExec) -> ProductionOrder:
-    return svc.complete_order(ctx, order_id)
+def complete(order_id: uuid.UUID, ctx: PExec) -> OrderOut:
+    return _order_out(ctx, svc.complete_order(ctx, order_id))
 
 
 @router.post("/production/orders/{order_id}/close", response_model=OrderOut)
-def close(order_id: uuid.UUID, ctx: PClose) -> ProductionOrder:
-    return svc.close_order(ctx, order_id)
+def close(order_id: uuid.UUID, ctx: PClose) -> OrderOut:
+    return _order_out(ctx, svc.close_order(ctx, order_id))
 
 
 @router.post("/production/orders/{order_id}/cancel", response_model=OrderOut)
-def cancel(order_id: uuid.UUID, data: CancelIn, ctx: PWrite) -> ProductionOrder:
-    return svc.cancel_order(ctx, order_id, data.reason)
+def cancel(order_id: uuid.UUID, data: CancelIn, ctx: PWrite) -> OrderOut:
+    return _order_out(ctx, svc.cancel_order(ctx, order_id, data.reason))

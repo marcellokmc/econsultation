@@ -249,3 +249,100 @@ def test_provider_error_falls_back_to_local_engine(
     assert r["provider"] == "rule-based" and "indisponible" in r["answer"]
     with session_scope(uuid.UUID(tenant_a.id)) as db:
         assert db.query(AIAuditLog).one().status == "error"
+
+
+# ------------------------------------------------------------------ OpenAI provider loop (fake client)
+
+
+class _OAIMessage(SimpleNamespace):
+    def model_dump(self, exclude_none: bool = False) -> dict[str, Any]:
+        out: dict[str, Any] = {"role": "assistant", "content": self.content}
+        if self.tool_calls:
+            out["tool_calls"] = [
+                {
+                    "id": c.id,
+                    "type": "function",
+                    "function": {"name": c.function.name, "arguments": c.function.arguments},
+                }
+                for c in self.tool_calls
+            ]
+        return out
+
+
+def _oai(content: str | None, calls: list[tuple[str, str]] | None = None) -> Any:
+    tool_calls = [
+        SimpleNamespace(id=f"call_{i}", function=SimpleNamespace(name=n, arguments=a))
+        for i, (n, a) in enumerate(calls or [])
+    ]
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=_OAIMessage(content=content, tool_calls=tool_calls or None))],
+        usage=SimpleNamespace(prompt_tokens=50, completion_tokens=10),
+    )
+
+
+def test_openai_loop_respects_permissions_and_bad_arguments(tenant_a: Tenant, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.ai.providers import openai_provider
+
+    monkeypatch.setenv("AI_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+    monkeypatch.setenv("OPENAI_MODEL", "fake-openai-model")
+    get_settings.cache_clear()
+    try:
+        script = [
+            _oai(
+                None,
+                [("get_stock_summary", "{}"), ("get_finance_summary", '{"days": 30}'), ("get_stock_summary", "{oops")],
+            ),
+            _oai("Stock consulté."),
+        ]
+        completions = _FakeMessages(script)
+        fake = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+        monkeypatch.setattr(openai_provider.openai, "OpenAI", lambda **kw: fake)
+        sales = tenant_a.add_user("sales")  # no finance.read
+        r = tenant_a.client.post("/api/v1/ai/chat", headers=sales, json={"message": "Où en est le stock ?"}).json()
+        assert r["provider"] == "openai" and r["answer"] == "Stock consulté."
+        first, second = completions.calls
+        assert first["model"] == "fake-openai-model"
+        assert "get_finance_summary" not in {t["function"]["name"] for t in first["tools"]}
+        tool_msgs = [m for m in second["messages"] if m.get("role") == "tool"]
+        assert len(tool_msgs) == 3
+        assert "Arguments JSON invalides" in tool_msgs[2]["content"]
+        with session_scope(uuid.UUID(tenant_a.id)) as db:
+            log = db.query(AIAuditLog).one()
+            assert log.provider == "openai" and log.input_tokens == 100
+            assert "get_finance_summary" in log.tools_denied
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Y a-t-il des anomalies ce mois ?",
+        "Quels besoins en matières premières pour 30 jours ?",
+        "Combien de jours de couverture de stock ?",
+        "Prévision des ventes du mois prochain",
+        "Quels lots arrivent à péremption ?",
+        "Quels articles faut-il commander ?",
+        "Traçabilité du lot LOT-INCONNU",
+        "Rapport de l'OF-2026-9999",
+        "Ordres de fabrication en cours",
+        "Non-conformités qualité ouvertes",
+        "Coût de revient et marge",
+        "Chiffre d'affaires et clients",
+        "Pannes machines et MTBF",
+        "Consommation d'électricité et déchets",
+        "Où en est le stock ?",
+        "Bonjour",
+    ],
+)
+def test_rule_based_engine_answers_every_intent(tenant_a: Tenant, question: str) -> None:
+    r = tenant_a.ok("post", "/ai/chat", {"message": question})
+    assert r["provider"] == "rule-based" and r["answer"].strip()
+
+
+def test_rule_based_engine_never_leaks_denied_data(tenant_a: Tenant) -> None:
+    sales = tenant_a.add_user("sales")  # ai.use without finance.read
+    r = tenant_a.client.post("/api/v1/ai/chat", headers=sales, json={"message": "Coût de revient et marge"}).json()
+    assert r["provider"] == "rule-based"
+    assert all(s["tool"] != "get_finance_summary" for s in r["sources"])

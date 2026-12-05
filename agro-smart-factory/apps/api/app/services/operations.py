@@ -27,7 +27,7 @@ from app.models.operations import (
 from app.models.production import ProductionLine, ProductionRecord
 from app.models.stock import StockLot
 from app.services import stock as stock_svc
-from app.services.common import audit_ctx, get_owned, next_number
+from app.services.common import audit_ctx, check_member, get_owned, next_number
 from app.services.units import q4
 
 ZERO = Decimal("0")
@@ -45,6 +45,7 @@ def check_machine_refs(ctx: TenantContext, data: Any) -> None:
 
 def create_maintenance_order(ctx: TenantContext, data: Any, plan: MaintenancePlan | None = None) -> MaintenanceOrder:
     machine = get_owned(ctx, Machine, data.machine_id, "Machine")
+    check_member(ctx, data.assigned_to)
     values = data.model_dump(exclude={"machine_down"})
     order = MaintenanceOrder(
         tenant_id=ctx.tenant_id,

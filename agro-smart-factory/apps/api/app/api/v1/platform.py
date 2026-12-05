@@ -117,4 +117,4 @@ def company_users(company_id: uuid.UUID, db: DbSession, _: PlatformAdmin) -> lis
 @router.post("/companies/{company_id}/users", response_model=CompanyUserOut, status_code=201)
 def add_user(company_id: uuid.UUID, data: UserCreateIn, db: DbSession, admin: PlatformAdmin) -> dict[str, object]:
     svc.get_company(db, company_id)
-    return svc.add_company_user(db, company_id, data, admin.id)
+    return svc.add_company_user(db, company_id, data, admin.id, allow_existing=True)

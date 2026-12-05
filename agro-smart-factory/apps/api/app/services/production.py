@@ -473,6 +473,16 @@ def _rate(ctx: TenantContext, key: str) -> Decimal:
     return Decimal(str((ctx.company.settings or {}).get(key, 0) or 0))
 
 
+def redact_order_report(ctx: TenantContext, report: dict[str, Any]) -> dict[str, Any]:
+    """Costs (incl. labour, which can reveal an operator's hourly cost) are finance data."""
+    if not ctx.has("finance.read"):
+        report.pop("costs", None)
+        for m in report.get("materials", []):
+            m.pop("theoretical_cost", None)
+            m.pop("actual_cost", None)
+    return report
+
+
 def order_report(ctx: TenantContext, order: ProductionOrder) -> dict[str, Any]:
     """Planned vs actual: quantities, materials, losses, yield, theoretical vs actual cost."""
     db = ctx.db

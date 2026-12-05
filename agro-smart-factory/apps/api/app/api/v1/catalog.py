@@ -30,7 +30,7 @@ from app.schemas.catalog import (
     WarehouseOut,
 )
 from app.schemas.common import Message, Page
-from app.services.common import audit_ctx, get_owned, paginate
+from app.services.common import audit_ctx, check_member, get_owned, paginate
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 Read = Annotated[TenantContext, Depends(require("catalog.read"))]
@@ -138,8 +138,16 @@ def update_item(item_id: uuid.UUID, data: ItemUpdateIn, ctx: Write) -> Item:
     changes = data.model_dump(exclude_unset=True)
     if changes.get("category_id"):
         get_owned(ctx, ItemCategory, changes["category_id"], "Catégorie")
+    release_change = "requires_quality_release" in changes and changes["requires_quality_release"] != (
+        item.requires_quality_release
+    )
+    if release_change and not changes["requires_quality_release"]:
+        # Disabling human release would let every new lot be created "released": quality managers only.
+        ctx.require("quality.manage")
     for k, v in changes.items():
         setattr(item, k, v)
+    if release_change:
+        audit_ctx(ctx, "catalog.quality_release_changed", "item", item.id, requires=changes["requires_quality_release"])
     if "standard_cost" in changes:
         audit_ctx(ctx, "catalog.standard_cost_changed", "item", item.id, standard_cost=changes["standard_cost"])
     ctx.db.flush()
@@ -245,6 +253,7 @@ CustomerWrite = Annotated[TenantContext, Depends(require("sales.write"))]
 
 @router.post("/customers", response_model=CustomerOut, status_code=201)
 def create_customer(data: CustomerIn, ctx: CustomerWrite) -> Customer:
+    check_member(ctx, data.sales_rep_user_id)
     c = Customer(tenant_id=ctx.tenant_id, **data.model_dump())
     ctx.db.add(c)
     ctx.db.flush()
@@ -259,6 +268,7 @@ def get_customer(customer_id: uuid.UUID, ctx: Read) -> Customer:
 @router.put("/customers/{customer_id}", response_model=CustomerOut)
 def update_customer(customer_id: uuid.UUID, data: CustomerIn, ctx: CustomerWrite) -> Customer:
     c = get_owned(ctx, Customer, customer_id, "Client")
+    check_member(ctx, data.sales_rep_user_id)
     for k, v in data.model_dump().items():
         setattr(c, k, v)
     return c

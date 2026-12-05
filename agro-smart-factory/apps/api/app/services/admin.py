@@ -288,7 +288,11 @@ def _check_user_quota(db: Session, company_id: uuid.UUID) -> None:
         raise Conflict(f"Quota d'utilisateurs atteint pour l'abonnement ({sub.max_users})")
 
 
-def add_company_user(db: Session, company_id: uuid.UUID, data: Any, actor_id: uuid.UUID) -> dict[str, Any]:
+def add_company_user(
+    db: Session, company_id: uuid.UUID, data: Any, actor_id: uuid.UUID, *, allow_existing: bool = False
+) -> dict[str, Any]:
+    """Create a user in the company. Attaching an EXISTING account (multi-company user) is reserved to the
+    platform administration: a company admin must not learn about, nor attach, accounts of other companies."""
     if data.role_code == "platform_admin":
         raise ValidationFailed("Rôle non attribuable")
     role = get_role(db, data.role_code, company_id)
@@ -305,6 +309,13 @@ def add_company_user(db: Session, company_id: uuid.UUID, data: Any, actor_id: uu
         )
         db.add(user)
         db.flush()
+    elif not allow_existing:
+        raise Conflict(
+            "Adresse e-mail déjà utilisée : le rattachement d'un compte existant "
+            "se fait par l'administration plateforme"
+        )
+    elif user.is_platform_admin:
+        raise ValidationFailed("Un administrateur plateforme ne peut pas être rattaché à une entreprise")
     elif db.scalar(
         select(func.count())
         .select_from(UserMembership)

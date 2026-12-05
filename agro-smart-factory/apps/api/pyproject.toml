@@ -22,6 +22,7 @@ dependencies = [
   "reportlab>=4.2",
   "segno>=1.6",
   "python-barcode>=0.15",
+  "boto3>=1.44.19",
 ]
 
 [dependency-groups]

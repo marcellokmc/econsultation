@@ -5,8 +5,6 @@
 set -euo pipefail
 OWNER_PW="${ASF_OWNER_PASSWORD:-asf_owner_dev}"
 APP_PW="${ASF_APP_PASSWORD:-asf_app_dev}"
-PSQL="${PSQL:-sudo -u postgres psql -v ON_ERROR_STOP=1}"
-if [ "$(id -u)" = "0" ]; then PSQL="su postgres -c 'psql -v ON_ERROR_STOP=1'"; fi
 
 run_sql() { if [ "$(id -u)" = "0" ]; then su postgres -c "psql -v ON_ERROR_STOP=1 -q" <<<"$1"; else sudo -u postgres psql -v ON_ERROR_STOP=1 -q <<<"$1"; fi; }
 

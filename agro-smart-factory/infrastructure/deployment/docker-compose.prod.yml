@@ -24,6 +24,11 @@ x-api-env: &api-env
   OPENAI_MODEL: ${OPENAI_MODEL:-}
   WEBHOOK_URL: ${WEBHOOK_URL:-}
   WEBHOOK_SIGNING_SECRET: ${WEBHOOK_SIGNING_SECRET:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
 
 services:
   caddy:
@@ -81,6 +86,16 @@ services:
 
   api:
     build: ../../apps/api
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  dispatcher:
+    # Delivers the integration outbox (signed webhooks to n8n/ERP, e-mail alerts) every 30 s.
+    build: ../../apps/api
+    command: ["python", "-m", "app.scripts.dispatch_events", "--loop", "30"]
+    healthcheck: {disable: true}  # the image healthcheck probes the HTTP API, absent here
     restart: unless-stopped
     environment: *api-env
     depends_on:

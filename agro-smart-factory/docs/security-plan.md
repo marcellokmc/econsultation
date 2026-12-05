@@ -20,6 +20,9 @@
 - Journal d'audit (`audit_logs`) : connexion, changements de rôles, suspension, libération qualité, approbation recette, ajustements de stock, clôture OF, suppression logique.
 - Suppression logique (`deleted_at`) pour les référentiels ; aucune suppression physique de données métier par l'application.
 - Documents : contrôle d'accès par tenant à chaque téléchargement, noms de fichiers générés, types MIME vérifiés, taille maximale.
+- Copilote IA : les données envoyées à un fournisseur externe (Anthropic, OpenAI) se limitent à la question et aux résultats des outils autorisés pour l'utilisateur ; aucun fournisseur n'est appelé tant que l'opérateur n'a pas configuré `AI_PROVIDER` et la clé correspondante (par défaut : moteur à règles local, aucune donnée ne sort). Aucun outil de recette (formulation) n'est exposé ; les coûts sont retirés sans `finance.read`. En cas d'erreur fournisseur, repli local.
+- Synchro hors ligne : opérations critiques refusées (`forbidden_offline`), permissions revérifiées à la synchro, horodatages futurs refusés, idempotence par `(tenant, client_op_id)`.
+- Webhooks sortants : URL fixée par l'opérateur (pas de destination fournie par un utilisateur ⇒ pas de SSRF applicatif), signature HMAC-SHA256 horodatée, outbox sous RLS, aucune donnée de recette ni de salaire.
 
 ## 3. Rôles base de données
 | Rôle | Usage | Droits |

@@ -85,3 +85,18 @@ Les sections dont l'utilisateur n'a pas la permission de lecture valent `null`.
 - `POST /sync/operations` `{operations: [{client_op_id (uuid), op_type, payload, client_timestamp}]}` (≤ 100) → `{results: [{client_op_id, status: "applied"|"duplicate"|"rejected", error_code, error_message, result}]}`.
 - `op_type` autorisés : `stock.receipt`, `stock.transfer`, `production.consume` (`order_id` + consommation), `production.output`, `production.loss`, `quality.check`, `quality.monitoring`, `energy.reading`, `hr.attendance`. Interdits hors ligne : libération qualité, approbation recette, clôture d'OF, ajustements.
 - Chaque opération est traitée dans sa propre transaction ; `duplicate` renvoie le résultat d'origine (idempotence).
+- Codes d'erreur de synchro (`error_code`) : `forbidden_offline` (opération critique interdite hors ligne), `unknown_op_type`, `permission_denied`, `invalid_timestamp` (horodatage client > 10 min dans le futur), `validation_failed`, `not_found`, `insufficient_stock`, `conflict` (contrainte d'unicité, ex. n° de lot déjà utilisé). Les opérations sont appliquées dans l'ordre de `client_timestamp`.
+
+### Intégrations sortantes (n8n, ERP, messagerie)
+Les événements métier sont écrits dans une table d'outbox (`integration_events`) **dans la même transaction** que le changement : un changement annulé n'émet rien. Le processus `python -m app.scripts.dispatch_events` (service `dispatcher` en production) les livre.
+
+| Événement | Émis par | Données principales |
+|---|---|---|
+| `quality.nc_created` | création de non-conformité | `nc_id, number, severity, source, title, lot_id, production_order_id` |
+| `quality.lot_decision` | libération / rejet / blocage de lot | `lot_id, lot_number, item_id, decision, previous, reason, automatic` |
+| `production.order_closed` | clôture d'OF | `order_id, number, product_item_id, actual_cost, theoretical_cost` (coûts agrégés de l'OF, sans détail de formulation) |
+| `sales.shipment_created` | expédition | `shipment_id, number, order_number, customer_id, lines [{item_id, lot_id, quantity}]` |
+
+Webhook : `POST WEBHOOK_URL`, corps `{"id", "type", "occurred_at", "tenant": {"id", "name"}, "data"}`. En-têtes : `X-ASF-Event`, `X-ASF-Delivery` (identifiant unique, à utiliser pour dédupliquer), `X-ASF-Timestamp` (secondes Unix), `X-ASF-Signature: sha256=<hex>` = HMAC-SHA256(`WEBHOOK_SIGNING_SECRET`, `"<timestamp>.<corps brut>"`). Le récepteur doit recalculer la signature en temps constant et refuser un horodatage de plus de 5 minutes (référence : `app.services.integrations.verify`). Réponse ≥ 300 ⇒ nouvelle tentative avec attente exponentielle (2, 4, 8… minutes), abandon (`failed`) après 8 essais.
+
+E-mail (si `SMTP_*` configuré) : NC **critique** et lot **rejeté** ⇒ message aux administrateurs et responsables qualité de l'entreprise. Les charges utiles ne contiennent ni formulation de recette ni salaire.

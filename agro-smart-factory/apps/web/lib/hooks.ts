@@ -103,3 +103,7 @@ export function usePaging(pageSize = 25) {
   const [page, setPage] = useState(1);
   return { page, setPage, pageSize, reset: () => setPage(1) };
 }
+
+/** Options for user-reference fields: the API only accepts active members of the company. */
+export const activeUserOptions = (users: CompanyUserOut[] | undefined): SelectOption[] =>
+  toOptions(users?.filter((u) => u.is_active), (u) => u.user_id, (u) => u.full_name);

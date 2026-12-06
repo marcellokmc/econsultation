@@ -1,8 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
-import fs from "node:fs";
-
-const localChromium = "/opt/pw-browsers/chromium";
-const executablePath = process.env.PW_CHROMIUM_PATH ?? (fs.existsSync(localChromium) ? undefined : undefined);
+// Uses the Playwright-managed Chromium. If the installed browser build does not match the
+// @playwright/test version, point PW_CHROMIUM_PATH at a local binary (e.g. /opt/pw-browsers/chromium).
+const executablePath = process.env.PW_CHROMIUM_PATH;
 
 export default defineConfig({
   testDir: "./tests/e2e",

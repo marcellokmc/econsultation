@@ -58,6 +58,11 @@ function ItemsPage() {
     ],
     [common, units.data],
   );
+  // Lifting the quality-release requirement is reserved to quality managers (API returns 403 otherwise).
+  const lockRelease = Boolean(editing?.requires_quality_release) && !can("quality.manage");
+  const editFields = lockRelease
+    ? common.map((f) => (f.name === "requires_quality_release" ? { ...f, disabled: true, label: `${f.label} — seule la direction qualité peut lever cette exigence` } : f))
+    : common;
   const toBody = (v: FormValues, isCreate: boolean) => {
     const r = reader(v);
     const base = {
@@ -74,6 +79,11 @@ function ItemsPage() {
       is_active: r.bool("is_active"),
       description: r.opt("description"),
     };
+    if (!isCreate && lockRelease) {
+      const { requires_quality_release: _locked, ...rest } = base;
+      void _locked;
+      return rest;
+    }
     return isCreate ? { ...base, code: r.str("code"), kind: r.str("kind"), base_unit_id: r.str("base_unit_id") } : base;
   };
   const btn = writable ? <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" aria-hidden /> Nouvel article</Button> : null;
@@ -119,7 +129,7 @@ function ItemsPage() {
       />
       <FormDialog open={creating} onOpenChange={setCreating} title="Nouvel article" fields={createFields} size="lg" initial={{ is_active: true, stock_strategy: "FEFO", standard_cost: "0", min_stock: "0", reorder_quantity: "0" }}
         onSubmit={async (v) => { await save.mutateAsync({ body: toBody(v, true) }); }} />
-      <FormDialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)} title={`Modifier ${editing?.code ?? ""}`} fields={common} size="lg" initial={editing ?? undefined}
+      <FormDialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)} title={`Modifier ${editing?.code ?? ""}`} fields={editFields} size="lg" initial={editing ?? undefined}
         onSubmit={async (v) => { if (editing) await save.mutateAsync({ id: editing.id, body: toBody(v, false) }); }} />
       <ConfirmDialog open={Boolean(deleting)} onOpenChange={(o) => !o && setDeleting(null)} title={`Supprimer ${deleting?.name ?? ""}`} description="L'article sera archivé. L'historique (lots, mouvements) est conservé." tone="danger" confirmLabel="Supprimer" loading={del.isPending}
         onConfirm={async () => { if (deleting) { await del.mutateAsync(deleting.id); setDeleting(null); } }} />

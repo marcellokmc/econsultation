@@ -8,7 +8,7 @@ import { FormDialog, reader, type FieldDef } from "@/components/forms/form-dialo
 import { PageHeader } from "@/components/layout/page-header";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { toOptions, useAction, useById, useCompanyUsers, useItems } from "@/lib/hooks";
+import { activeUserOptions, useAction, useById, useCompanyUsers, useItems } from "@/lib/hooks";
 import type { ActionOut, NCOut } from "@/lib/schemas";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { ENUMS, enumOptions, label } from "@/lib/i18n/fr";
@@ -30,16 +30,18 @@ export default function NcDetail({ params }: { params: Promise<{ id: string }> }
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const n = q.data;
   const writable = can("quality.write") && n.status !== "closed";
+  const canGrade = can("quality.manage");
   const editFields: FieldDef[] = [
     { name: "status", label: "Statut", type: "select", required: true, options: enumOptions(["open", "investigating", "action_pending"]) },
-    { name: "severity", label: "Gravité", type: "select", required: true, options: enumOptions(ENUMS.severity) },
+    // Re-grading severity is reserved to quality managers (API returns 403 otherwise).
+    ...(canGrade ? [{ name: "severity", label: "Gravité", type: "select" as const, required: true, options: enumOptions(ENUMS.severity) }] : []),
     { name: "root_cause", label: "Cause racine (5M, 5 pourquoi…)", type: "textarea" },
     { name: "description", label: "Description", type: "textarea" },
   ];
   const actionFields: FieldDef[] = [
     { name: "action_type", label: "Type", type: "select", required: true, options: enumOptions(ENUMS.actionType) },
     { name: "due_date", label: "Échéance", type: "date" },
-    { name: "responsible_user_id", label: "Responsable", type: "select", options: toOptions(users.data, (u) => u.user_id, (u) => u.full_name), wide: true },
+    { name: "responsible_user_id", label: "Responsable", type: "select", options: activeUserOptions(users.data), wide: true },
     { name: "description", label: "Description", type: "textarea", required: true },
   ];
   return (
@@ -95,8 +97,8 @@ export default function NcDetail({ params }: { params: Promise<{ id: string }> }
         </Table>
         {n.actions.length === 0 && <p className="p-4 text-sm text-slate-500">Aucune action définie.</p>}
       </Card>
-      <FormDialog open={dialog === "edit"} onOpenChange={(o) => setDialog(o ? "edit" : null)} title="Analyse de la non-conformité" fields={editFields} initial={n}
-        onSubmit={async (v) => { const r = reader(v); await update.mutateAsync({ status: r.str("status"), severity: r.str("severity"), root_cause: r.opt("root_cause"), description: r.opt("description") }); }} />
+      <FormDialog open={dialog === "edit"} onOpenChange={(o) => setDialog(o ? "edit" : null)} title="Analyse de la non-conformité" description={canGrade ? undefined : `Gravité : ${label(n.severity)} — seule la direction qualité (quality.manage) peut la modifier.`} fields={editFields} initial={n}
+        onSubmit={async (v) => { const r = reader(v); await update.mutateAsync({ status: r.str("status"), ...(canGrade && r.str("severity") !== n.severity ? { severity: r.str("severity") } : {}), root_cause: r.opt("root_cause"), description: r.opt("description") }); }} />
       <FormDialog open={dialog === "action"} onOpenChange={(o) => setDialog(o ? "action" : null)} title="Nouvelle action" fields={actionFields} initial={{ action_type: "corrective" }}
         onSubmit={async (v) => { const r = reader(v); await addAction.mutateAsync({ action_type: r.str("action_type"), description: r.str("description"), due_date: r.opt("due_date"), responsible_user_id: r.opt("responsible_user_id") }); }} />
       <ConfirmDialog open={dialog === "close"} onOpenChange={(o) => setDialog(o ? "close" : null)} title={`Clôturer ${n.number}`} description="Vérifiez l'efficacité des actions avant clôture. Les actions doivent être réalisées." reason="required" reasonLabel="Notes de vérification" confirmLabel="Clôturer" loading={close.isPending}

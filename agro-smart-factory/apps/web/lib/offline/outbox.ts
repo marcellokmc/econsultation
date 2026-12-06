@@ -37,12 +37,19 @@ export function backoffDelay(attempts: number): number {
   return Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** Math.max(0, attempts - 1));
 }
 
+let lastTimestamp = 0;
+/** Strictly increasing client timestamps keep replay order even for ops queued in the same millisecond. */
+function nextTimestamp(): string {
+  lastTimestamp = Math.max(Date.now(), lastTimestamp + 1);
+  return new Date(lastTimestamp).toISOString();
+}
+
 export async function enqueue(opType: OfflineOpType, payload: Record<string, unknown>, label?: string): Promise<OutboxOp> {
   const op: OutboxOp = {
     client_op_id: uuid(),
     op_type: opType,
     payload,
-    client_timestamp: new Date().toISOString(),
+    client_timestamp: nextTimestamp(),
     status: "pending",
     label,
     attempts: 0,

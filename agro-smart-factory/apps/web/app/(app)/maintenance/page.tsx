@@ -8,7 +8,7 @@ import { DataTable } from "@/components/data/data-table";
 import { FormDialog, reader, type FieldDef } from "@/components/forms/form-dialog";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { itemOptions, namedOptions, toOptions, useAction, useById, useCompanyUsers, useItems, useMachines, usePaging, useWarehouses } from "@/lib/hooks";
+import { activeUserOptions, itemOptions, namedOptions, toOptions, useAction, useById, useCompanyUsers, useItems, useMachines, usePaging, useWarehouses } from "@/lib/hooks";
 import type { MaintenanceOrder, Page } from "@/lib/types";
 import { formatDate, formatDateTime, formatMoney, toNumber } from "@/lib/format";
 import { ENUMS, enumOptions, label } from "@/lib/i18n/fr";
@@ -37,7 +37,7 @@ export default function MaintenanceOrdersPage() {
   const create = useAction((b: unknown) => api.post<MaintenanceOrder>("/maintenance/orders", b), { success: "Intervention créée", ...inv });
   const act = useAction(({ id, action, body }: { id: string; action: string; body?: unknown }) => api.post<MaintenanceOrder>(`/maintenance/orders/${id}/${action}`, body), { success: "Intervention mise à jour", ...inv });
   const close = () => setDialog(null);
-  const userOptions = toOptions(users, (u) => u.user_id, (u) => u.full_name);
+  const userOptions = activeUserOptions(users);
   const partItems = items && items.length > 0 ? items : allItems;
 
   const createFields: FieldDef[] = [

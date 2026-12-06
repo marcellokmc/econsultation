@@ -88,6 +88,7 @@ function UsersPage() {
         open={creating}
         onOpenChange={setCreating}
         title="Nouvel utilisateur"
+        description="Crée un nouveau compte. Une adresse e-mail déjà utilisée est refusée : le rattachement d'un compte existant se fait par l'administration de la plateforme."
         fields={createFields}
         onSubmit={async (v) => {
           const r = reader(v);

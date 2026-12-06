@@ -1,5 +1,5 @@
 /** IndexedDB (via idb): `snapshot` (reference data for offline forms) and `outbox` (queued operations). */
-import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { OfflineOpType } from "../types";
 
 export type OutboxStatus = "pending" | "rejected" | "done";
@@ -49,10 +49,11 @@ export function getDb(): Promise<IDBPDatabase<AsfDB>> {
   return dbPromise;
 }
 
-/** Tests only: forget the cached connection. */
+/** Tests only: close the cached connection and delete the database. */
 export async function resetDbForTests(): Promise<void> {
   if (dbPromise) (await dbPromise).close();
   dbPromise = null;
+  await deleteDB(DB_NAME);
 }
 
 export async function saveSnapshot(key: string, data: unknown): Promise<void> {

@@ -161,9 +161,8 @@ export function refreshTokens(): Promise<boolean> {
     } catch {
       return false;
     } finally {
-      setTimeout(() => {
-        refreshPromise = null;
-      }, 0);
+      // Concurrent callers already hold this promise; a later 401 must trigger a fresh refresh.
+      refreshPromise = null;
     }
   })();
   return refreshPromise;

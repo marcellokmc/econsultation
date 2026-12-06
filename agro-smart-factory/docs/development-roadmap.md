@@ -82,4 +82,4 @@ Légende statut : ✅ terminé · 🟡 en cours · ⬜ à faire. Chaque lot n'es
 - Dockerfiles prod, docker-compose, CI GitHub Actions, sauvegardes `pg_dump`, monitoring, guide de déploiement, tests de charge (Locust).
 
 ## Statut au 2026-12-05
-Lots 0–5 et 7 : ✅ · Lot 6 (frontend) : 🟡 · Lot 8 : ✅ API, 🟡 client PWA · Lot 9 : ✅ écrit, ⬜ exécution Docker en préproduction. Détail dans `project-status.md`.
+Lots 0–8 : ✅ · Lot 9 : ✅ écrit, ⬜ exécution Docker en préproduction. Détail dans `project-status.md`.
